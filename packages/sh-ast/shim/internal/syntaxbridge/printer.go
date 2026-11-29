@@ -17,7 +17,7 @@ func printNode(payload, options string) map[string]any {
 	if err != nil {
 		return errorResponse("InputError", err.Error())
 	}
-	node, err := syntaxwire.DecodeNode([]byte(payload))
+	node, err := syntaxwire.DecodePrintNode(payload)
 	if err != nil {
 		return errorResponse("InputError", err.Error())
 	}

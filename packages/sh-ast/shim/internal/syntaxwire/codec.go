@@ -603,20 +603,26 @@ func readPosition(value any) (syntax.Pos, error) {
 	if !ok {
 		return syntax.Pos{}, fmt.Errorf("OffsetOverflow must be boolean")
 	}
+	return positionFromObservations(Position{uint(offset), uint(line), uint(column), valid, recovered, overflow})
+}
+
+// positionFromObservations reconstructs a position using upstream's public API
+// and rejects any state the constructor or recovery sentinel cannot represent.
+func positionFromObservations(expected Position) (syntax.Pos, error) {
 	var position syntax.Pos
-	if recovered {
+	var err error
+	if expected.IsRecovered {
 		position, err = recoveredPosition()
-	} else if overflow {
+	} else if expected.OffsetOverflow {
 		// The current pin clamps arithmetic at the valid offset maximum.
 		// Recovery is now the only constructible hidden-overflow position.
 		return syntax.Pos{}, fmt.Errorf("non-recovered overflow position is not representable")
 	} else {
-		position = syntax.NewPos(uint(offset), uint(line), uint(column))
+		position = syntax.NewPos(expected.Offset, expected.Line, expected.Col)
 	}
 	if err != nil {
 		return syntax.Pos{}, err
 	}
-	expected := Position{uint(offset), uint(line), uint(column), valid, recovered, overflow}
 	if ObservePosition(position) != expected {
 		return syntax.Pos{}, fmt.Errorf("position observations are inconsistent with upstream state")
 	}
