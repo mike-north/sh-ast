@@ -57,12 +57,23 @@ class PrintBuffer {
       this.length += 4 + written;
     } else {
       if (types.isProxy(value)) return false;
-      this.uint32(value.length);
-      this.reserve(value.length);
+      const length = value.length;
+      this.uint32(length);
+      // A detached or out-of-bounds view has length zero but set still rejects it.
+      if (length === 0) return true;
+      this.reserve(length);
       this.data.set(value, this.length);
-      this.length += value.length;
+      this.length += length;
     }
     return true;
+  }
+
+  get capacity(): number {
+    return this.data.length;
+  }
+
+  reset(): void {
+    this.length = 0;
   }
 
   bytes(): Uint8Array {
@@ -112,8 +123,7 @@ type Frame =
  * interfaces use a type tag (high bit denotes typed nil), and slice counts use
  * zero for nil and length + 1 otherwise. A leading NUL selects this format.
  */
-function packPrint(node: Node): Uint8Array | undefined {
-  const out = new PrintBuffer();
+function packPrint(node: Node, out: PrintBuffer): Uint8Array | undefined {
   const stack: Frame[] = [];
   out.byte(0);
 
@@ -195,10 +205,27 @@ function packPrint(node: Node): Uint8Array | undefined {
   return out.bytes();
 }
 
-/** Encodes an already validated Node. The record codec retains the diagnostics
- * for nonstandard property shapes and positions without an upstream equivalent.
+// Keep one idle buffer for the normal request sizes. Larger requests release
+// their backing store when the synchronous call completes.
+const maximumRetainedBytes = 8 * 1024 ** 2;
+let idleBuffer: PrintBuffer | undefined;
+
+/**
+ * Encodes an already validated Node and lends its bytes to a synchronous call.
+ * Nested calls get their own buffer while the outer request is in use. The
+ * record codec retains diagnostics for nonstandard property shapes and
+ * positions without an upstream equivalent.
  * @internal
  */
-export function encodePrintNode(node: Node): Uint8Array {
-  return packPrint(node) ?? encoder.encode(encodeWire(node));
+export function withPrintPayload(node: Node, use: (payload: Uint8Array) => string): string {
+  const buffer = idleBuffer ?? new PrintBuffer();
+  idleBuffer = undefined;
+  try {
+    return use(packPrint(node, buffer) ?? encoder.encode(encodeWire(node)));
+  } finally {
+    if (buffer.capacity <= maximumRetainedBytes) {
+      buffer.reset();
+      idleBuffer = buffer;
+    }
+  }
 }

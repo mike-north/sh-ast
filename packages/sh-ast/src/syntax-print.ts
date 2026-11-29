@@ -8,7 +8,7 @@ import { ShInternalError } from './errors.js';
 import { InputError } from './syntax-errors.js';
 import { PrintError, PrintPanicError } from './syntax-print-errors.js';
 import { decodeWire, encodeWire, isGoString, isRecord, isSyntaxNode } from './syntax-wire.js';
-import { encodePrintNode } from './syntax-print-wire.js';
+import { withPrintPayload } from './syntax-print-wire.js';
 import { callSyntax } from './wasm-instance.js';
 
 /**
@@ -60,8 +60,9 @@ export function printSync(node: Node, options: PrintOptions = {}): GoString {
   if (!isSyntaxNode(node)) {
     throw new InputError('Expected a complete, acyclic upstream Node record');
   }
-  const payload = encodePrintNode(node);
-  const result = decodeWire(callSyntax('print', payload, encodeWire(options)));
+  const result = decodeWire(
+    withPrintPayload(node, (payload) => callSyntax('print', payload, encodeWire(options))),
+  );
   if (!isRecord(result)) {
     throw new ShInternalError('The syntax printer returned a non-record response');
   }
