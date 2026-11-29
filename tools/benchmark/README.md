@@ -167,8 +167,29 @@ node tools/benchmark/identity.mjs --baseline <old>/dist/index.js --candidate pac
 It prints the case count, mismatch count and both serializations' SHA-256, and
 exits nonzero on any mismatch.
 
+## Large arithmetic printing
+
+Run the issue #115 reproduction in a fresh process for either separator:
+
+```sh
+pnpm build
+node tools/benchmark/print-arithmetic.mjs "$PWD/packages/sh-ast/dist/index.js" 4000 '; ' 6
+node tools/benchmark/print-arithmetic.mjs "$PWD/packages/sh-ast/dist/index.js" 4000 ' && ' 6
+```
+
+Each run warms the WASM instance, records one parse, then prints the same tree
+repeatedly. The worker reports wall time, process CPU, RSS, peak RSS and WASM
+linear-memory bytes. It checks the exact expected output after every print.
+Use 1000 or 2000 for the smaller cases, or supply another build's entry point
+for comparison.
+
 Run `pnpm test:benchmark` for accounting/capability/provenance/comparison outcome
-tests and a built-package worker integration test. No test asserts latency.
+tests and a built-package worker integration test. The arithmetic integration
+bounds print CPU relative to parse CPU and checks peak RSS on the first print
+and across repeated prints. It checks that the first print can reuse the WASM
+heap after parsing and compares WASM memory and retained JS heap size after the
+second and final prints. JS garbage collection runs outside the timed calls for
+the retained-heap samples.
 `heap-sequence.integration.mjs` runs a large public-API sequence at several sizes,
 each in a fresh process, and fails if the Go runtime aborts; set `SH_AST_ENTRY` to
 another build's `dist/index.js` to check that build.

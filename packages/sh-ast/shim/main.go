@@ -53,6 +53,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"sync"
 	"unsafe"
@@ -124,13 +125,18 @@ func toParseErrorInfo(err error) *parseErrorInfo {
 // writing (for an `alloc`ed input) the buffer, letting the GC reclaim it.
 var (
 	pinnedMu sync.Mutex
-	pinned   = map[uintptr][]byte{}
+	pinned   = map[uintptr]pinnedBuffer{}
 )
 
-func pin(buf []byte) uintptr {
+type pinnedBuffer struct {
+	data                []byte
+	collectAfterRelease bool
+}
+
+func pin(buf []byte, collectAfterRelease bool) uintptr {
 	ptr := uintptr(unsafe.Pointer(&buf[0]))
 	pinnedMu.Lock()
-	pinned[ptr] = buf
+	pinned[ptr] = pinnedBuffer{data: buf, collectAfterRelease: collectAfterRelease}
 	pinnedMu.Unlock()
 	return ptr
 }
@@ -147,7 +153,7 @@ func alloc(size int32) uintptr {
 	if n < 1 {
 		n = 1
 	}
-	return pin(make([]byte, n))
+	return pin(make([]byte, n), false)
 }
 
 // free releases a buffer previously returned by alloc or process, letting the
@@ -159,8 +165,12 @@ func alloc(size int32) uintptr {
 //go:wasmexport free
 func free(ptr uintptr) {
 	pinnedMu.Lock()
+	collectAfterRelease := pinned[ptr].collectAfterRelease
 	delete(pinned, ptr)
 	pinnedMu.Unlock()
+	if collectAfterRelease {
+		runtime.GC()
+	}
 }
 
 // encodeResult marshals env, appends a NUL sentinel (valid JSON from
@@ -179,7 +189,7 @@ func encodeResult(env resultEnvelope) uintptr {
 		out, _ = json.Marshal(resultEnvelope{Error: &errorInfo{Message: err.Error()}})
 	}
 	out = append(out, 0)
-	return pin(out)
+	return pin(out, false)
 }
 
 // encodeFileResult wraps an already-encoded nodeencode.Encode buffer as
@@ -205,7 +215,7 @@ func encodeFileResult(buf *bytes.Buffer) uintptr {
 	envelope = append(envelope, out[:len(out)-1]...)
 	envelope = append(envelope, '}')
 	envelope = append(envelope, 0)
-	return pin(envelope)
+	return pin(envelope, false)
 }
 
 // process parses text as dialect (mvdan/sh's LangVariant string name) and
@@ -241,13 +251,21 @@ func process(text string, dialect string, filename string) uintptr {
 
 // syntaxProcess exposes the faithful syntax protocol alongside the legacy
 // normalized-tree ABI. Each string crosses as a pointer/length pair; payload
-// remains raw bytes for parse and JSON for other operations. The returned buffer
+// carries raw parse input, packed print input, or JSON. The returned buffer
 // is owned by the caller until free, just like process results. Keeping this
 // entry point separate prevents changes to legacy normalization and analyze.
 //
 //go:wasmexport syntaxProcess
 func syntaxProcess(operation string, payload string, options string) uintptr {
-	return pin(append(syntaxbridge.Process(operation, payload, options), 0))
+	result := append(syntaxbridge.Process(operation, payload, options), 0)
+	// Large parse responses leave substantial transient allocations in the Go
+	// heap. Collect once the client releases the result so the next operation
+	// can reuse those spans. Repeated WASM growth otherwise causes V8 to rescan
+	// the live JS tree during calls such as printSync.
+	const largeParseResultBytes = 8 << 20
+	collectAfterRelease := len(result) >= largeParseResultBytes &&
+		(operation == "parse" || operation == "parse-with-positions")
+	return pin(result, collectAfterRelease)
 }
 
 // syntaxLastParseNanoseconds reports how long the most recent parse or

@@ -20,7 +20,8 @@ import (
 )
 
 // Process accepts raw source bytes in payload for parse, and complete JSON
-// records for other operations. Go strings are byte sequences, so the WASM ABI
+// records for other operations, with a packed spelling for print requests.
+// Go strings are byte sequences, so the WASM ABI
 // does not decode or repair source UTF-8 before upstream sees it. Every response
 // is JSON; unexpected panics are internal errors, not fabricated ParseErrors.
 func Process(operation, payload, options string) (result []byte) {

@@ -133,9 +133,35 @@ describe('printSync', () => {
     expect(printSync(file)).toBe(expected);
   });
 
+  it('keeps a pending print request intact during a nested print', () => {
+    let reads = 0;
+    const options: PrintOptions = {
+      get BinaryNextLine() {
+        if (++reads === 2) expect(printSync(literal('inner'))).toBe('inner');
+        return false;
+      },
+    };
+    expect(printSync(literal('outer'), options)).toBe('outer');
+    expect(reads).toBe(2);
+  });
+
   it('collects upstream bytes including its tabwriter escape-byte behavior', () => {
     expect(printSync(literal(new Uint8Array([0x78, 0xfe])))).toEqual(new Uint8Array([0x78, 0xfe]));
     expect(printSync(literal(new Uint8Array([0x78, 0xff])))).toBe('x');
+  });
+
+  it('retains field diagnostics for JS shapes that cannot use packed positions or records', () => {
+    const missingValue = Object.defineProperty({ ...literal('hello'), Unused: true }, 'Value', {
+      enumerable: false,
+    });
+    expect(() => printSync(missingValue)).toThrow(InputError);
+    expect(() => printSync(missingValue)).toThrow('missing Lit.Value');
+
+    const overflow: Lit = { ...literal('hello'), ValueEnd: { ...zero, OffsetOverflow: true } };
+    expect(() => printSync(overflow)).toThrow(InputError);
+    expect(() => printSync(overflow)).toThrow(
+      'Lit.ValueEnd: non-recovered overflow position is not representable',
+    );
   });
 
   it('preserves ordinary upstream errors separately from printer panics and recovers reuse', () => {
