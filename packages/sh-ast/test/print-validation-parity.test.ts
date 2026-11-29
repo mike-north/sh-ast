@@ -154,3 +154,35 @@ it('honors byte values with custom valueOf conversions and errors', () => {
     (error) => error === failure,
   );
 });
+
+it('propagates an error from the second read of a byte length getter', () => {
+  const lit = literalOf(argumentsOf(parseSync('echo x'))[1]);
+  const failure = new Error('second read');
+  let reads = 0;
+  class Bytes extends Uint8Array {
+    override get length(): number {
+      if (++reads === 2) throw failure;
+      return super.length;
+    }
+  }
+  lit.Value = new Bytes([88]);
+  assert.throws(
+    () => printSync(lit),
+    (error) => error === failure,
+  );
+  assert.equal(reads, 2);
+});
+
+it('copies a byte changed by the second read of its length getter', () => {
+  const lit = literalOf(argumentsOf(parseSync('echo x'))[1]);
+  const bytes = Buffer.from('X');
+  let reads = 0;
+  Object.defineProperty(bytes, 'length', {
+    get() {
+      if (++reads === 2) bytes[0] = 89;
+      return 1;
+    },
+  });
+  lit.Value = bytes;
+  assert.equal(printSync(lit), 'Y');
+});

@@ -55,19 +55,16 @@ function isPlainBytes(value: unknown): value is Uint8Array {
   );
 }
 
-/** Keep Buffer.from's valueOf conversion, then copy the actual typed array bytes. */
+/** Check spoofed data lengths before Buffer.from performs the observable conversion. */
 function copyPrintBytes(value: Uint8Array): Buffer {
-  if (!types.isUint8Array(value)) return Buffer.from(value);
-  const coercible: { valueOf: unknown } = value;
-  let converted: unknown;
-  if (coercible.valueOf) converted = value.valueOf();
-  if (converted != null && converted !== value) {
-    if (typeof converted === 'string') return Buffer.from(converted);
-    if (types.isUint8Array(converted)) return copyPrintBytes(converted);
-    if (typeof converted === 'object') return Buffer.from(converted as ArrayLike<number>);
+  if (types.isUint8Array(value) && byteProperty(value, 'valueOf')?.value === defaultValueOf) {
+    const length = byteProperty(value, 'length');
+    if (length && Object.hasOwn(length, 'value') && length.value !== byteLength.call(value)) {
+      throw new RangeError('offset is out of bounds');
+    }
   }
-  if (value.length !== byteLength.call(value)) throw new RangeError('offset is out of bounds');
-  return Buffer.copyBytesFrom(value);
+  // Keep the JSON codec's observable length reads and valueOf conversion.
+  return Buffer.from(value);
 }
 
 /** A length-prefixed byte stream, with no intermediate tree or JSON string. */
