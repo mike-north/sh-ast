@@ -26,6 +26,10 @@ test(
       steadyCpu.push(steady.map(({ cpuMs }) => cpuMs).sort((a, b) => a - b)[2]);
       assert(first.cpuMs <= 4 * parse.cpuMs, 'first print CPU exceeds four times parse CPU');
       assert(first.peakRss < 640e6, 'peak RSS after the first print exceeds 640 MB');
+      assert(
+        first.wasmBytes <= parse.wasmBytes + 8 * 1024 ** 2,
+        'first print must reuse the WASM heap released by parse',
+      );
       assert(prints.at(-1).peakRss < 768e6, 'peak RSS during repeated prints exceeds 768 MB');
       const [warmHeap, finalHeap] = retained;
       assert(

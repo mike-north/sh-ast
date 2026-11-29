@@ -13,8 +13,9 @@ import (
 func resultBuffer(t *testing.T, ptr uintptr) []byte {
 	t.Helper()
 	pinnedMu.Lock()
-	buffer, ok := pinned[ptr]
+	entry, ok := pinned[ptr]
 	pinnedMu.Unlock()
+	buffer := entry.data
 	if !ok || len(buffer) == 0 || buffer[len(buffer)-1] != 0 {
 		t.Fatal("result is not a pinned NUL-terminated buffer")
 	}
