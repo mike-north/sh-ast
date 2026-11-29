@@ -184,8 +184,11 @@ Use 1000 or 2000 for the smaller cases, or supply another build's entry point
 for comparison.
 
 Run `pnpm test:benchmark` for accounting/capability/provenance/comparison outcome
-tests and a built-package worker integration test. The arithmetic integration bounds print CPU relative to parse CPU and checks
-peak RSS and growth across repeated prints.
+tests and a built-package worker integration test. The arithmetic integration
+bounds print CPU relative to parse CPU and checks peak RSS on the first print
+and across repeated prints. It also compares WASM memory and retained JS heap
+size after the second and final prints. JS garbage collection runs outside the
+timed calls for the retained-heap samples.
 `heap-sequence.integration.mjs` runs a large public-API sequence at several sizes,
 each in a fresh process, and fails if the Go runtime aborts; set `SH_AST_ENTRY` to
 another build's `dist/index.js` to check that build.

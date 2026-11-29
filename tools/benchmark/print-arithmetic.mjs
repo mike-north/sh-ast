@@ -41,9 +41,15 @@ const measure = (run) => {
 parseSync('');
 const { result: tree, sample: parse } = measure(() => parseSync(input));
 const prints = [];
+const retained = [];
 for (let i = 0; i < Number(iterations); i++) {
   const { result, sample } = measure(() => printSync(tree));
   assert.equal(result, expected);
   prints.push(sample);
+  // Establish comparable retained-heap samples outside the measured calls.
+  if (typeof globalThis.gc === 'function' && (i === 1 || i === Number(iterations) - 1)) {
+    globalThis.gc();
+    retained.push(process.memoryUsage().heapUsed);
+  }
 }
-console.log(JSON.stringify({ parse, prints }));
+console.log(JSON.stringify({ parse, prints, retained }));

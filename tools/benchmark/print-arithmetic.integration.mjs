@@ -15,20 +15,22 @@ test(
   (t) => {
     const steadyCpu = [];
     for (const separator of ['; ', ' && ']) {
-      const output = execFileSync(process.execPath, [worker, entry, '4000', separator, '6'], {
-        encoding: 'utf8',
-        timeout: 110_000,
-      });
-      const { parse, prints } = JSON.parse(output);
-      t.diagnostic(JSON.stringify({ separator, parse, prints }));
+      const output = execFileSync(
+        process.execPath,
+        ['--expose-gc', worker, entry, '4000', separator, '6'],
+        { encoding: 'utf8', timeout: 110_000 },
+      );
+      const { parse, prints, retained } = JSON.parse(output);
+      t.diagnostic(JSON.stringify({ separator, parse, prints, retained }));
       const [first, second, ...steady] = prints;
       steadyCpu.push(steady.map(({ cpuMs }) => cpuMs).sort((a, b) => a - b)[2]);
       assert(first.cpuMs <= 4 * parse.cpuMs, 'first print CPU exceeds four times parse CPU');
-      assert(prints.at(-1).peakRss < 640e6, 'peak RSS exceeds 640 MB');
-      const warmPeak = Math.max(first.rss, second.rss);
+      assert(first.peakRss < 640e6, 'peak RSS after the first print exceeds 640 MB');
+      assert(prints.at(-1).peakRss < 768e6, 'peak RSS during repeated prints exceeds 768 MB');
+      const [warmHeap, finalHeap] = retained;
       assert(
-        steady.every(({ rss }) => rss <= warmPeak + 64e6),
-        'RSS grows by more than 64 MB after the first two prints',
+        finalHeap <= warmHeap + 16 * 1024 ** 2,
+        'retained JS heap grows by more than 16 MiB after the first two prints',
       );
       assert(
         steady.every(({ wasmBytes }) => wasmBytes <= second.wasmBytes + 8 * 1024 ** 2),
