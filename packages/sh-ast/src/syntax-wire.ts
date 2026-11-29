@@ -45,7 +45,10 @@ export function assertUnicodeString(value: string): void {
  * and array holes are written as null like JSON.stringify.
  * @internal
  */
-export function encodeWire(value: unknown): string {
+export function encodeWire(
+  value: unknown,
+  copyBytes: (value: Uint8Array) => Buffer = (bytes) => Buffer.from(bytes),
+): string {
   const ancestors = new Set<object>();
   // One open container per level: the source array or record, the output text accumulated
   // for its members so far, and how far its members have been read.
@@ -66,7 +69,7 @@ export function encodeWire(value: unknown): string {
     }
     if (typeof item === 'bigint') return `{"Int":${JSON.stringify(item.toString())}}`;
     if (item instanceof Uint8Array)
-      return `{"Bytes":${JSON.stringify(Buffer.from(item).toString('base64'))}}`;
+      return `{"Bytes":${JSON.stringify(copyBytes(item).toString('base64'))}}`;
     if (item === null) return 'null';
     if (typeof item === 'boolean') return item ? 'true' : 'false';
     if (typeof item === 'number') {
