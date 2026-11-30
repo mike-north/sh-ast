@@ -95,7 +95,7 @@ for (const parse of parsers) {
           const file = parse(source, {});
           expect(file.Stmts).toHaveLength(2);
           expect(
-            nodes(file).some((node) => node.Type === 'Lit' && node.Value === `${body}\n`),
+            nodes(file).some((node) => node.Type === 'Lit' && node.Value === `${body}${eol}`),
           ).toBe(true);
         }
       }

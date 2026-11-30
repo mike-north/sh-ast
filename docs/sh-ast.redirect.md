@@ -39,6 +39,27 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[ClosePos](./sh-ast.redirect.closepos.md)
+
+
+</td><td>
+
+
+</td><td>
+
+[SyntaxPos](./sh-ast.syntaxpos.md)
+
+
+</td><td>
+
+closing word of a here-document, if present
+
+Recorded source position; invalid and recovered states remain distinct.
+
+
+</td></tr>
+<tr><td>
+
 [Hdoc](./sh-ast.redirect.hdoc.md)
 
 

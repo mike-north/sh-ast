@@ -1,77 +1,74 @@
-// The selected v3.14.1 syntax representation keeps reverse-subscript patterns
-// opaque. Binding tests must preserve that representation, not improve analysis
-// visibility by asking a different grammar to parse the pattern as arithmetic.
 package syntaxbridge
 
 import (
-	"bytes"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
 
-	"eslint-sh-shim/internal/parsebudget"
 	"mvdan.cc/sh/v3/syntax"
 )
 
 func TestSelectedZshPatternRepresentation(t *testing.T) {
-	for _, pattern := range []string{"foo*", "$(printf foo)", "$needle", "don't*", "(r)" + strings.Repeat("(r)", 198) + "foo"} {
-		source := "echo é ${a[(r)" + pattern + "]}\n"
-		file, err := syntax.NewParser(syntax.Variant(syntax.LangZsh)).Parse(strings.NewReader(source), "pattern.sh")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var expansions, commands int
-		var raw *syntax.Lit
-		syntax.Walk(file, func(node syntax.Node) bool {
-			switch node := node.(type) {
-			case *syntax.CmdSubst:
-				expansions++
-			case *syntax.CallExpr:
-				commands++
-			case *syntax.Lit:
-				if node.Value == pattern {
-					raw = node
-				}
-			}
-			return true
-		})
-		if expansions != 0 || commands != 1 || raw == nil {
-			t.Fatalf("opaque pattern lost: expansions=%d commands=%d raw=%v", expansions, commands, raw)
-		}
-		if raw.Pos().Offset() != 15 || raw.End().Offset() != uint(15+len(pattern)) {
-			t.Fatalf("raw byte bounds = %d:%d", raw.Pos().Offset(), raw.End().Offset())
-		}
-		for _, padding := range []bool{false, true} {
-			var output bytes.Buffer
-			if err := syntax.NewPrinter(syntax.KeepPadding(padding)).Print(&output, file); err != nil {
+	for _, test := range []struct {
+		pattern string
+		part    syntax.WordPart
+		end     uint
+	}{
+		{"$(printf foo)", &syntax.CmdSubst{}, 38},
+		{"${b[1]}", &syntax.ParamExp{}, 32},
+		{"<(printf foo)", &syntax.ProcSubst{}, 38},
+		{"foo[0-9]", &syntax.Lit{}, 33},
+	} {
+		t.Run(test.pattern, func(t *testing.T) {
+			source := "echo é🐚中é ${a[(r)" + test.pattern + "]}\n"
+			file, err := syntax.NewParser(syntax.Variant(syntax.LangZsh)).Parse(strings.NewReader(source), "pattern.sh")
+			if err != nil {
 				t.Fatal(err)
 			}
-			if output.String() != source {
-				t.Fatalf("selected printer = %q, want %q", output.String(), source)
+			result := response(t, "parse", source, `{"Variant":16,"Filename":"pattern.sh"}`)
+			actual := fileFromResponse(t, result)
+			if !reflect.DeepEqual(file, actual) {
+				t.Fatal("bridge changed selected pattern records")
 			}
-		}
-		// Compare the full transported File with an independent native parse,
-		// preserving opaque bytes and fields instead of only counting nodes.
-		actual := response(t, "parse", source, `{"Variant":16,"Filename":"pattern.sh"}`)
-		if !reflect.DeepEqual(file, fileFromResponse(t, actual)) {
-			t.Fatal("bridge changed selected pattern records")
-		}
+			var index *syntax.FlagsArithm
+			syntax.Walk(actual, func(node syntax.Node) bool {
+				if flags, ok := node.(*syntax.FlagsArithm); ok {
+					index = flags
+				}
+				return true
+			})
+			if index == nil {
+				t.Fatal("missing reverse-subscript index")
+			}
+			word, ok := index.X.(*syntax.Word)
+			if !ok || len(word.Parts) != 1 {
+				t.Fatalf("pattern = %#v, want a Word with one part", index.X)
+			}
+			part := word.Parts[0]
+			if reflect.TypeOf(part) != reflect.TypeOf(test.part) {
+				t.Fatalf("pattern part = %T, want %T", part, test.part)
+			}
+			if part.Pos().Offset() != 25 || part.End().Offset() != test.end {
+				t.Fatalf("pattern part byte bounds = %d:%d, want 25:%d", part.Pos().Offset(), part.End().Offset(), test.end)
+			}
+		})
 	}
 }
 
-func TestSelectedRawPatternDoesNotSpendRecursiveWork(t *testing.T) {
-	// These are bytes in one opaque pattern, not recursive syntax nodes. Other
-	// resource tests continue to exercise actual nested statement/word work.
-	for _, pattern := range []string{strings.Repeat("(r)", 200) + "foo", strings.Repeat("$(", 200) + "printf foo" + strings.Repeat(")", 200)} {
-		source := "echo ${a[(r)" + pattern + "]}"
-		for _, recovery := range []int{0, 100000} {
-			parser := parsebudget.NewParser(syntax.Variant(syntax.LangZsh), syntax.RecoverErrors(recovery))
-			file, err := parser.Parse(strings.NewReader(source), "raw.sh")
-			if err != nil || file == nil {
-				t.Fatalf("opaque text became recursive work: %v", err)
+func TestSelectedZshPatternSpendsRecursiveWork(t *testing.T) {
+	source := "echo ${a[(r)" + strings.Repeat("$(", 200) + "printf foo" + strings.Repeat(")", 200) + "]}"
+	for _, operation := range []string{"parse", "parse-with-positions"} {
+		for _, options := range []string{`{"Variant":16}`, `{"Variant":16,"RecoverErrors":100000}`} {
+			result := response(t, operation, source, options)
+			failure, ok := result["Error"].(map[string]any)
+			if len(result) != 1 || !ok || failure["Kind"] != "ParseDepthError" ||
+				failure["MaxDepth"] != json.Number("128") || failure["Depth"] != json.Number("129") {
+				t.Fatalf("expected a typed resource refusal without a partial result, response keys=%v, error=%v", resultKeys(result), failure)
 			}
-			if _, err := parser.Parse(strings.NewReader("echo alive"), "reuse.sh"); err != nil {
-				t.Fatal(err)
+			later := response(t, operation, "echo ${a[(r)$(printf foo)]}", options)
+			if later["Error"] != nil || later["File"] == nil {
+				t.Fatal("resource refusal changed subsequent parser behavior")
 			}
 		}
 	}

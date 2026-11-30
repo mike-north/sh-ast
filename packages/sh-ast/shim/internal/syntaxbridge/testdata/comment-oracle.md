@@ -9,10 +9,12 @@ advancement. Its module checksum is
 
 The SHA-256 input is the compact JSON produced by `commentSnapshot`: complete
 upstream `typedjson` File output, including all node Pos/End and stored position
-fields, followed by exact error type/text and ParseError byte coordinates.
+fields in v3.14.1, followed by exact error type/text and ParseError byte coordinates.
 The snapshot helper is serialization only; the independent pristine parser
 supplies expected semantics. Do not regenerate these hashes from the maintained
-parser under test.
+parser under test. The fork adds a heredoc closing position, which the test
+checks against byte positions counted from the fixtures before comparing the
+historical fields with these hashes.
 
 Reader chunk sizes intentionally have separate hashes. Pristine upstream's
 `StopAt` behavior can differ at refill boundaries. This change preserves that

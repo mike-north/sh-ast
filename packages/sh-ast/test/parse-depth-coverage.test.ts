@@ -133,13 +133,11 @@ function parseIsolated(
 }
 
 describe('recursive input refusal (issue #68)', () => {
-  // mvdan's heredoc quote removal uses raw quoted Value bytes, even for ANSI
-  // quoting. These terminators deliberately preserve escapes rather than
-  // substituting Bash runtime ANSI decoding for the pinned parser's behavior.
+  // These closing lines use Bash's decoded delimiter spelling.
   it.each([
-    ["$'E\\x4fF'", 'E\\x4fF'],
-    ["$'E\\'OF'", "E\\'OF"],
-    ['$"E\\"OF"', 'E\\"OF'],
+    ["$'E\\x4fF'", 'EOF'],
+    ["$'E\\'OF'", "E'OF"],
+    ['$"E\\"OF"', 'E"OF'],
   ])(
     'escaped delimiter %s ends before later nested code',
     (delimiter, terminator) => {
