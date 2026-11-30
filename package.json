@@ -54,6 +54,7 @@
     "check:format": "prettier --check .",
     "check:knip": "knip",
     "check:packages": "NX_TUI=false nx run-many -t check --exclude=sh-ast-workspace",
+    "check:release-age": "node tools/check-release-age-exclusions.mjs",
     "check:syncpack": "syncpack lint",
     "check:workspace": "concurrently -n format,knip,syncpack,lint,types,api-docs --prefix \"[{name}]\" \"pnpm run check:format\" \"pnpm run check:knip\" \"pnpm run check:syncpack\" \"pnpm run check:lint-ts\" \"pnpm run check:typecheck\" \"pnpm run check:api-docs\" && pnpm run check:release",
     "clean": "rimraf --glob \"packages/*/dist\" \"packages/*/temp/*\" \"packages/*/*.tsbuildinfo\" \"api-report-combined\" \"api-docs-temp\" \".nx\"",
