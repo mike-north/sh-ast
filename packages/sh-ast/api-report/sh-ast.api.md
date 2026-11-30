@@ -990,6 +990,7 @@ export const RdrOut: 63;
 
 // @public
 export interface Redirect {
+    ClosePos: SyntaxPos;
     Hdoc: Word | null;
     N: Lit | null;
     Op: RedirOperator;

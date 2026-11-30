@@ -63,9 +63,9 @@ const reviewedForms = [
     400,
   ],
   [
-    '4475669095: mixed heredoc delimiter',
+    '4475669095: unquoted heredoc delimiter control',
     (n: number): string =>
-      "cat <<'EO'F\n" + 'echo $('.repeat(n) + 'echo ok' + ')'.repeat(n) + '\nEOF\n',
+      'cat <<EOF\n' + 'echo $('.repeat(n) + 'echo ok' + ')'.repeat(n) + '\nEOF\n',
     400,
   ],
   [
@@ -244,20 +244,14 @@ describe('native grammar resource budget', () => {
     20_000,
   );
 
-  it.each([
-    "if true; then cat <<'EOF'; fi\n" +
-      'echo $('.repeat(400) +
-      'echo ok' +
-      ')'.repeat(400) +
-      '\nEOF\n',
-    "cat <<E'OF'\n" + 'echo $('.repeat(400) + 'echo ok' + ')'.repeat(400) + '\nEOF\n',
-  ])(
-    'preserves quoted literal heredoc bodies',
-    (source) => {
-      expect(observe(source, 'parseWithPositionsSync')).toEqual([
-        { outcome: 'File' },
-        { outcome: 'File' },
-      ]);
+  it.each(["if true; then cat <<'EOF'; fi", "cat <<E'OF'", "cat <<'EO'F"])(
+    '%s preserves quoted literal heredoc bodies',
+    (opener) => {
+      const source =
+        opener + '\n' + 'echo $('.repeat(400) + 'echo ok' + ')'.repeat(400) + '\nEOF\n';
+      for (const operation of ['parseSync', 'parseWithPositionsSync']) {
+        expect(observe(source, operation)).toEqual([{ outcome: 'File' }, { outcome: 'File' }]);
+      }
     },
     20_000,
   );

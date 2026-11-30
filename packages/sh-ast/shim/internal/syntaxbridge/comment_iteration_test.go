@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -81,12 +82,40 @@ type commentOracleCase struct {
 	ChunkSHA256  map[string]string
 }
 
-func commentSnapshot(reader io.Reader, fixture commentOracleCase) ([]byte, error) {
+// Heredoc delimiter offsets are counted from the fixture source bytes.
+func commentHeredocClosers(name string) []syntax.Pos {
+	switch {
+	case strings.HasPrefix(name, "queued-heredocs-"):
+		return []syntax.Pos{syntax.NewPos(29, 4, 1), syntax.NewPos(39, 6, 1)}
+	case strings.HasPrefix(name, "reentrant-heredoc-"):
+		return []syntax.Pos{syntax.NewPos(36, 5, 1)}
+	case strings.HasPrefix(name, "fault-heredoc-"):
+		return []syntax.Pos{syntax.NewPos(17, 3, 1)}
+	default:
+		return nil
+	}
+}
+
+func commentSnapshot(t *testing.T, reader io.Reader, fixture commentOracleCase) ([]byte, error) {
+	t.Helper()
 	options := []syntax.ParserOption{syntax.Variant(fixture.Variant), syntax.KeepComments(fixture.KeepComments)}
 	if fixture.StopAt != "" {
 		options = append(options, syntax.StopAt(fixture.StopAt))
 	}
 	file, parseError := syntax.NewParser(options...).Parse(reader, "comments.sh")
+	// The pristine oracle predates ClosePos. Check the added field separately,
+	// then serialize the tree with exactly the historical upstream fields.
+	var closers []syntax.Pos
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if redirect, ok := node.(*syntax.Redirect); ok {
+			closers = append(closers, redirect.ClosePos)
+			redirect.ClosePos = syntax.Pos{}
+		}
+		return true
+	})
+	if expected := commentHeredocClosers(fixture.Name); !slices.Equal(closers, expected) {
+		t.Fatalf("heredoc closing positions = %v, want %v", closers, expected)
+	}
 	var tree bytes.Buffer
 	if err := typedjson.Encode(&tree, file); err != nil {
 		return nil, err
@@ -122,7 +151,7 @@ func TestCommentIterationMatchesPristineUpstream(t *testing.T) {
 		t.Run(fixture.Name, func(t *testing.T) {
 			for _, chunk := range []int{1, 2, 3, 7, 1_024, 4_095, 4_096} {
 				reader := &commentReader{source: fixture.Source, chunk: chunk, fault: fixture.Fault}
-				data, err := commentSnapshot(reader, fixture)
+				data, err := commentSnapshot(t, reader, fixture)
 				if err != nil {
 					t.Fatal(err)
 				}

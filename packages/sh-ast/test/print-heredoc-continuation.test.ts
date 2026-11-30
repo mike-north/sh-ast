@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { parseSync, printSync } from '../src/index.js';
 import type { PrintOptions } from '../src/index.js';
+import { firstNode } from './regression-helpers.js';
 
 /** Each fixture specifies the shell value as well as the allowed layout change. */
 interface IFixture {
@@ -130,6 +131,17 @@ describe.each([
     const output = printText(source, options);
     expect(output).toBe(expected);
     expect(bashStdout(output)).toBe('Xa\tmore\na\tX\nbbbbb\tY\n');
+  });
+
+  it('matches an ANSI-C heredoc delimiter and reports its closing byte position', () => {
+    const source = "cat <<$'\\u754c'\n🐚é\n界\n";
+    const file = parseSync(source);
+    const redirect = firstNode(file, 'Redirect');
+    expect(redirect.ClosePos).toMatchObject({ Offset: 24, Line: 3, Col: 1, IsValid: true });
+    expect(redirect.Hdoc).toMatchObject({ Parts: [{ Type: 'Lit', Value: '🐚é\n' }] });
+    expect(bashStdout(source)).toBe('🐚é\n');
+    expect(printSync(file)).toBe(source);
+    expect(firstNode(parseSync('cat <input\n'), 'Redirect').ClosePos.IsValid).toBe(false);
   });
 
   it('keeps plain << bodies unchanged', () => {
