@@ -18,6 +18,8 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
+      - name: Check pnpm release-age exclusions
+        run: node tools/check-release-age-exclusions.mjs
       - uses: actions/setup-go@v5
         with:
           go-version-file: packages/sh-ast/shim/go.mod
