@@ -16,18 +16,27 @@ import {
   parseSync,
   printSync,
 } from '../src/index.js';
-import type { LangVariant, Word } from '../src/index.js';
+import type { LangVariant, Word, WordPart } from '../src/index.js';
 
 const prefix = 'f p$\\\n';
 
 function argument(source: string, Variant: LangVariant): Word {
-  const call = parseSync(source, { Variant }).Stmts[0]?.Cmd;
+  const call = parseSync(source, { Variant }).Stmts?.[0]?.Cmd;
   if (call?.Type !== 'CallExpr') throw new Error('expected a call');
-  return call.Args[1];
+  const word = call.Args?.[1];
+  if (!word) throw new Error('expected a second argument');
+  return word;
+}
+
+function wordParts(source: string, Variant: LangVariant): WordPart[] {
+  return (argument(source, Variant).Parts ?? []).map((part) => {
+    if (!part) throw new Error('expected a word part');
+    return part;
+  });
 }
 
 function parts(source: string, Variant: LangVariant): [string, number, number][] {
-  return argument(source, Variant).Parts.map((part) => [
+  return wordParts(source, Variant).map((part) => [
     part.Type,
     nodePos(part).Offset,
     nodeEnd(part).Offset,
@@ -61,7 +70,7 @@ describe('continuation between a dollar and its expansion (sh-ast#129)', () => {
     ['mksh', LangMirBSDKorn],
   ] as const)('%s: a double quote forms a dollar-quoted string', (_name, Variant) => {
     const source = `${prefix}"rintf"`;
-    const quoted = argument(source, Variant).Parts[1];
+    const quoted = wordParts(source, Variant).at(1);
     expect(quoted?.Type).toBe('DblQuoted');
     expect(quoted?.Type === 'DblQuoted' && quoted.Dollar).toBe(true);
     expect(parts(source, Variant)).toEqual([
