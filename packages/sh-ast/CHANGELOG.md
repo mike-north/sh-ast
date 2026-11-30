@@ -1,5 +1,19 @@
 # sh-ast
 
+## 0.14.0
+
+### Minor Changes
+
+- [#130](https://github.com/mike-north/sh-ast/pull/130) [`c69a230`](https://github.com/mike-north/sh-ast/commit/c69a230a7b1cd876e20eb6acb8e8528165af2114) Thanks [@mike-north](https://github.com/mike-north)! - Pin the maintained Go syntax fork at `b11219fe1b65f309a4cbe86801b001f347c1f82d` (based on mvdan/sh v3.14.1). Zsh reverse-subscript patterns now expose ordinary word parts in `FlagsArithm.X`. Traversal reaches command, parameter, and process substitutions inside these patterns, so consumers that collect command sites can see additional `CallExpr` nodes.
+
+  `Redirect.ClosePos` reports the byte position of a heredoc's closing word when present. This pin also fixes heredoc delimiter handling, preserves carriage returns after backslashes and in literal delimiters, and recognizes more backslash-newline continuations in parameter expansions.
+
+### Patch Changes
+
+- [#119](https://github.com/mike-north/sh-ast/pull/119) [`60deab4`](https://github.com/mike-north/sh-ast/commit/60deab4b8e788e104794ccb0f2349a91524da06a) Thanks [@mike-north-bot](https://github.com/mike-north-bot)! - Reduce CPU and memory use when printing large syntax trees, including arithmetic-heavy lists and long command chains.
+
+  Preserve print diagnostics for caller-edited trees and reject spoofed byte lengths stored as data properties. Byte length accessors retain Node's `Buffer.from` behavior.
+
 ## 0.13.0
 
 ### Minor Changes
