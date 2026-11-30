@@ -10,6 +10,7 @@ import { checkReleaseAgeExclusions } from '../check-release-age-exclusions.mjs';
 const now = Date.parse('2026-11-30T00:00:00Z');
 const yesterday = '2026-11-29T00:00:00Z';
 const recent = '2026-11-29T23:30:00Z';
+const pinnedWorkspace = 'minimumReleaseAgeExclude:\n  - example@1.2.3\n';
 
 async function check(workspace, time = {}, overrides = {}) {
   const urls = [];
@@ -21,7 +22,10 @@ async function check(workspace, time = {}, overrides = {}) {
     report: (message) => messages.push(message),
     fetch: async (url) => {
       urls.push(String(url));
-      return Response.json({ time });
+      return Response.json({
+        time,
+        versions: Object.fromEntries(Object.keys(time).map((version) => [version, {}])),
+      });
     },
     ...overrides,
   });
@@ -50,16 +54,61 @@ test('a fresh exact pin passes', async () => {
   assert.deepEqual(messages, []);
 });
 
-test('bare names, globs and version ranges are informational without registry lookups', async () => {
+test('bare names and pnpm globs are informational without registry lookups', async () => {
   const { exitCode, messages, urls } = await check(
-    `minimumReleaseAgeExclude:\n  - example\n  - '@eslint-sh/*'\n  - example@^1.2.3\n`,
+    `minimumReleaseAgeExclude:\n  - sh-ast\n  - '@eslint-sh/*'\n  - example-*\n  - example-*/*\n`,
   );
   assert.equal(exitCode, 0);
   assert.deepEqual(urls, []);
-  assert.equal(messages.length, 3);
-  assert.match(messages[0], /example.*never expires/);
+  assert.equal(messages.length, 4);
+  assert.match(messages[0], /sh-ast.*never expires/);
   assert.match(messages[1], /@eslint-sh\/\*.*never expires/);
-  assert.match(messages[2], /example@\^1\.2\.3.*never expires/);
+  assert.match(messages[2], /example-\*.*never expires/);
+  assert.match(messages[3], /example-\*\/\*.*never expires/);
+});
+
+for (const selector of [
+  'name@^1.2',
+  'name@latest',
+  '@scope/example@',
+  '@scope/*@1.2.3',
+  'example@1.2.3 || 1.2.4.5',
+  'example@1.2.3-01',
+]) {
+  test(`a non-exact version selector fails loudly (${selector})`, async () => {
+    const { exitCode, messages, urls } = await check(
+      `minimumReleaseAgeExclude:\n  - ${JSON.stringify(selector)}\n`,
+      {},
+      { githubActions: true },
+    );
+    assert.equal(exitCode, 1);
+    assert.deepEqual(urls, []);
+    assert.match(
+      messages[0],
+      /^::error file=pnpm-workspace\.yaml,line=2::.*Unsupported minimumReleaseAgeExclude selector/,
+    );
+    assert.ok(messages[0].includes(selector));
+  });
+}
+
+test('a v-prefixed exact pin uses the unprefixed registry version', async () => {
+  const { exitCode, messages, urls } = await check(
+    'minimumReleaseAgeExclude:\n  - example@v1.2.3\n',
+    { '1.2.3': yesterday },
+  );
+  assert.equal(exitCode, 1);
+  assert.deepEqual(urls, ['https://registry.npmjs.org/example']);
+  assert.match(messages[0], /example@v1\.2\.3 expired.*Remove this line/);
+});
+
+test('a v-prefixed pin in a mixed list keeps its spelling in the edit hint', async () => {
+  const { exitCode, messages } = await check(
+    'minimumReleaseAgeExclude:\n  - example@1.2.4 || v1.2.3\n',
+    { '1.2.3': yesterday, '1.2.4': recent },
+  );
+  assert.equal(exitCode, 1);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /example@v1\.2\.3 expired.*Remove v1\.2\.3 from this line/);
 });
 
 test('the workspace minimumReleaseAge is used in minutes', async () => {
@@ -70,7 +119,25 @@ test('the workspace minimumReleaseAge is used in minutes', async () => {
   assert.equal(exitCode, 1);
 });
 
-test('an unpublished version passes', async () => {
+test('a quoted numeric age overrides the default threshold', async () => {
+  const result = await check('minimumReleaseAge: "43200"\n' + pinnedWorkspace, {
+    '1.2.3': yesterday,
+  });
+  assert.deepEqual(result, {
+    exitCode: 0,
+    messages: [],
+    urls: ['https://registry.npmjs.org/example'],
+  });
+});
+
+test('a quoted nonnumeric age fails loudly', async () => {
+  await assert.rejects(
+    check('minimumReleaseAge: " "\n' + pinnedWorkspace, { '1.2.3': yesterday }),
+    /pnpm-workspace\.yaml:1: minimumReleaseAge must be a non-negative number of minutes/,
+  );
+});
+
+test('a successful packument missing the pin in both maps passes', async () => {
   const { exitCode, urls } = await check('minimumReleaseAgeExclude:\n  - example@1.2.3\n', {
     '1.2.2': yesterday,
   });
@@ -78,15 +145,57 @@ test('an unpublished version passes', async () => {
   assert.deepEqual(urls, ['https://registry.npmjs.org/example']);
 });
 
-test('an unpublished package passes on a registry 404', async () => {
-  const { exitCode } = await check(
-    'minimumReleaseAgeExclude:\n  - example@1.2.3\n',
+for (const status of [404, 206]) {
+  test(`an HTTP ${status} registry response fails`, async () => {
+    const { exitCode, messages } = await check(
+      pinnedWorkspace,
+      {},
+      {
+        fetch: async () => Response.json({ time: {}, versions: {} }, { status }),
+      },
+    );
+    assert.equal(exitCode, 1);
+    assert.match(messages[0], new RegExp(`HTTP ${status}`));
+  });
+}
+
+test('registry redirects fail without fetching the destination', async () => {
+  const { exitCode, messages } = await check(
+    pinnedWorkspace,
     {},
     {
-      fetch: async () => new Response(null, { status: 404 }),
+      fetch: async (_url, { redirect }) =>
+        redirect === 'manual'
+          ? Response.redirect('https://npm.example.test', 302)
+          : Response.json({ time: {}, versions: {} }),
     },
   );
-  assert.equal(exitCode, 0);
+  assert.equal(exitCode, 1);
+  assert.match(messages[0], /HTTP 302/);
+});
+
+test('a listed version with no publication time fails', async () => {
+  const { exitCode, messages } = await check(
+    pinnedWorkspace,
+    {},
+    {
+      fetch: async () => Response.json({ time: {}, versions: { '1.2.3': {} } }),
+    },
+  );
+  assert.equal(exitCode, 1);
+  assert.match(messages[0], /missing publication time for 1\.2\.3/);
+});
+
+test('a packument with no versions map cannot establish that a pin is unpublished', async () => {
+  const { exitCode, messages } = await check(
+    pinnedWorkspace,
+    {},
+    {
+      fetch: async () => Response.json({ time: {} }),
+    },
+  );
+  assert.equal(exitCode, 1);
+  assert.match(messages[0], /missing versions/);
 });
 
 test('a scoped prerelease is looked up under the configured registry path', async () => {
@@ -128,6 +237,63 @@ test('a workspace without an exclusions key passes without contacting the regist
   assert.deepEqual(result, { exitCode: 0, messages: [], urls: [] });
 });
 
+test('indented root keys are read without treating nested settings as root keys', async () => {
+  const { exitCode, messages } = await check(
+    `  bootConfig:
+    minimumReleaseAgeExclude: []
+  minimumReleaseAgeExclude:
+    - example@1.2.3
+`,
+    { '1.2.3': yesterday },
+    { githubActions: true },
+  );
+  assert.equal(exitCode, 1);
+  assert.match(messages[0], /^::error file=pnpm-workspace\.yaml,line=4::/);
+});
+
+test('an indented minimumReleaseAge value on the next line sets the cutoff', async () => {
+  const { exitCode, messages } = await check(
+    "minimumReleaseAge: # In minutes\n  '30'\n" + pinnedWorkspace,
+    { '1.2.3': recent },
+  );
+  assert.equal(exitCode, 1);
+  assert.match(messages[0], /example@1\.2\.3 expired/);
+});
+
+test('an indented flow list on the next line uses the entry line for annotations', async () => {
+  const { exitCode, messages } = await check(
+    `  minimumReleaseAgeExclude:
+    # Temporary exclusions
+    [
+      example@1.2.3,
+    ]
+`,
+    { '1.2.3': yesterday },
+    { githubActions: true },
+  );
+  assert.equal(exitCode, 1);
+  assert.match(messages[0], /^::error file=pnpm-workspace\.yaml,line=4::/);
+});
+
+test('an indented empty flow list passes without a lookup', async () => {
+  const result = await check('minimumReleaseAgeExclude:\n  []\n');
+  assert.deepEqual(result, { exitCode: 0, messages: [], urls: [] });
+});
+
+test('an unsupported root flow mapping fails loudly', async () => {
+  await assert.rejects(
+    check('{ minimumReleaseAgeExclude: ["example@1.2.3"] }\n'),
+    /pnpm-workspace\.yaml:1:.*top-level/,
+  );
+});
+
+test('a list entry using a YAML alias fails loudly', async () => {
+  await assert.rejects(
+    check('example: &pin example@1.2.3\nminimumReleaseAgeExclude:\n  - *pin\n'),
+    /pnpm-workspace\.yaml:3:.*(?:anchor|alias)/,
+  );
+});
+
 test('a flow list uses the line of each entry for annotations', async () => {
   const { exitCode, messages } = await check(
     `minimumReleaseAgeExclude: [ # Temporary exclusions
@@ -154,7 +320,7 @@ test('registry and network failures fail the check with a clear message', async 
       /connection reset/,
     ],
     [async () => Response.json({}), /missing publication times/],
-    [async () => Response.json({ time: { '1.2.3': 'invalid' } }), /invalid publication time/],
+    [async () => new Response('not JSON'), /JSON/],
   ]) {
     const { exitCode, messages } = await check(
       'minimumReleaseAgeExclude:\n- example@1.2.3\n',
@@ -167,6 +333,27 @@ test('registry and network failures fail the check with a clear message', async 
   }
 });
 
+for (const published of [
+  'invalid',
+  '2026-11-31T00:00:00.000Z',
+  '2025-02-29T00:00:00Z',
+  '2026-11-30T00:00:00',
+]) {
+  test(`rejects an invalid publication timestamp (${published})`, async () => {
+    const { exitCode, messages } = await check(pinnedWorkspace, { '1.2.3': published });
+    assert.equal(exitCode, 1);
+    assert.match(messages[0], /invalid publication time for 1\.2\.3/);
+  });
+}
+
+test('explicit offsets are applied before comparing timestamps at millisecond precision', async () => {
+  const expired = await check(pinnedWorkspace, { '1.2.3': '2026-11-28T23:00:00.000-01:00' });
+  assert.equal(expired.exitCode, 1);
+  assert.match(expired.messages[0], /example@1\.2\.3 expired/);
+  const fresh = await check(pinnedWorkspace, { '1.2.3': '2026-11-29T05:30:00.001+05:30' });
+  assert.equal(fresh.exitCode, 0);
+});
+
 test('the CLI honors npm_config_registry and reports an expired pin under GitHub Actions', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'sh-ast-release-age-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -174,7 +361,10 @@ test('the CLI honors npm_config_registry and reports an expired pin under GitHub
   const mockFetch = `
     globalThis.fetch = async (url) => {
       if (String(url) !== 'https://npm.example.test/npm/example') throw new Error('Unexpected URL');
-      return Response.json({ time: { '1.2.3': '2020-01-01T00:00:00Z' } });
+      return Response.json({
+        time: { '1.2.3': '2020-01-01T00:00:00Z' },
+        versions: { '1.2.3': {} },
+      });
     };
   `;
   const script = fileURLToPath(new URL('../check-release-age-exclusions.mjs', import.meta.url));
