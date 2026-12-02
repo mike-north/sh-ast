@@ -1,5 +1,16 @@
 # sh-ast
 
+## 0.15.0
+
+### Minor Changes
+
+- [#134](https://github.com/mike-north/sh-ast/pull/134) [`f85cc18`](https://github.com/mike-north/sh-ast/commit/f85cc1854908be1f395ffdabc7f1b6d4d1fbdc7e) Thanks [@mike-north-bot](https://github.com/mike-north-bot)! - Pin the Go syntax source to [`mike-north/sh@044288b4bfa275875830785d08ff02004fb10e00`](https://github.com/mike-north/sh/commit/044288b4bfa275875830785d08ff02004fb10e00) (`v3.14.2-0.20261202005826-044288b4bfa2`).
+
+  - [#131](https://github.com/mike-north/sh-ast/issues/131): Expose `Redirect.CloseEnd`, the exclusive byte position after a matched heredoc closer. It includes a literal carriage return when the delimiter contains one.
+  - [#133](https://github.com/mike-north/sh-ast/issues/133): Parse Zsh parenthesized words after repeated dollar continuations, including command groups and multiple-name function declarations.
+  - [#128](https://github.com/mike-north/sh-ast/issues/128): Preserve partial heredoc bodies and Bash EOF warnings, recognize the closer after an empty continuation, and pick up the fork's nested heredoc and delimiter fixes.
+  - [#125](https://github.com/mike-north/sh-ast/issues/125): Preserve comment padding and quoted heredoc literal spans, join continued `!=` with a compact arithmetic opener, and correct Zsh braced parameter parsing (items 1, 2's operator, 3, and 7–9).
+
 ## 0.14.0
 
 ### Minor Changes
