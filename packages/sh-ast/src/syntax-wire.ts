@@ -13,6 +13,14 @@ import {
 } from '../generated/syntax-schema.js';
 import type { File, GoString, Node, SyntaxPos } from '../generated/syntax-types.js';
 
+/** Internal printer state retained as plain data so copies of parsed trees keep it. @internal */
+export const HEREDOC_FLAGS = '$HeredocFlags';
+
+/** The fork uses two bits. A missing member represents a zero flag byte. @internal */
+export function isHeredocFlags(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 3;
+}
+
 /** Values after JSON parsing have no inherited application behavior. @internal */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -343,7 +351,9 @@ function openRecord(value: unknown, check: Validation, stack: ValidationFrame[])
   if (!isRecord(value) || typeof value.Type !== 'string' || check.active?.has(value)) return false;
   if (!Object.hasOwn(SYNTAX_SCHEMA, value.Type)) return false;
   const fields = fieldEntries(value.Type);
-  if (Object.keys(value).length !== fields.length + 1) return false;
+  const hasHeredocFlags = value.Type === 'Redirect' && Object.hasOwn(value, HEREDOC_FLAGS);
+  if (hasHeredocFlags && !isHeredocFlags(value[HEREDOC_FLAGS])) return false;
+  if (Object.keys(value).length !== fields.length + 1 + Number(hasHeredocFlags)) return false;
   check.active?.add(value);
   stack.push({ value, fields, field: 0, items: null, item: 0 });
   return true;

@@ -82,15 +82,20 @@ type commentOracleCase struct {
 	ChunkSHA256  map[string]string
 }
 
-// Heredoc delimiter offsets are counted from the fixture source bytes.
-func commentHeredocClosers(name string) []syntax.Pos {
+// Heredoc delimiter spans are counted from the fixture source bytes.
+type commentHeredocSpan struct{ start, end syntax.Pos }
+
+func commentHeredocClosers(name string) []commentHeredocSpan {
 	switch {
 	case strings.HasPrefix(name, "queued-heredocs-"):
-		return []syntax.Pos{syntax.NewPos(29, 4, 1), syntax.NewPos(39, 6, 1)}
+		return []commentHeredocSpan{
+			{syntax.NewPos(29, 4, 1), syntax.NewPos(30, 4, 2)},
+			{syntax.NewPos(39, 6, 1), syntax.NewPos(40, 6, 2)},
+		}
 	case strings.HasPrefix(name, "reentrant-heredoc-"):
-		return []syntax.Pos{syntax.NewPos(36, 5, 1)}
+		return []commentHeredocSpan{{syntax.NewPos(36, 5, 1), syntax.NewPos(39, 5, 4)}}
 	case strings.HasPrefix(name, "fault-heredoc-"):
-		return []syntax.Pos{syntax.NewPos(17, 3, 1)}
+		return []commentHeredocSpan{{syntax.NewPos(17, 3, 1), syntax.NewPos(20, 3, 4)}}
 	default:
 		return nil
 	}
@@ -103,13 +108,13 @@ func commentSnapshot(t *testing.T, reader io.Reader, fixture commentOracleCase) 
 		options = append(options, syntax.StopAt(fixture.StopAt))
 	}
 	file, parseError := syntax.NewParser(options...).Parse(reader, "comments.sh")
-	// The pristine oracle predates ClosePos. Check the added field separately,
+	// The pristine oracle predates ClosePos and CloseEnd. Check the span separately,
 	// then serialize the tree with exactly the historical upstream fields.
-	var closers []syntax.Pos
+	var closers []commentHeredocSpan
 	syntax.Walk(file, func(node syntax.Node) bool {
 		if redirect, ok := node.(*syntax.Redirect); ok {
-			closers = append(closers, redirect.ClosePos)
-			redirect.ClosePos = syntax.Pos{}
+			closers = append(closers, commentHeredocSpan{redirect.ClosePos, redirect.CloseEnd})
+			redirect.ClosePos, redirect.CloseEnd = syntax.Pos{}, syntax.Pos{}
 		}
 		return true
 	})

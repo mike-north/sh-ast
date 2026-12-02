@@ -13,6 +13,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"eslint-sh-shim/internal/heredocwire"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -60,6 +61,9 @@ func buildPlan(typ reflect.Type) []fieldPlan {
 	fields = append(fields, fieldPlan{-1, "Type", append([]byte(`"Type":`), typeName...), true})
 	for i := 0; i < typ.NumField(); i++ {
 		field := typ.Field(i)
+		if heredocwire.IsFlagsField(typ, i) {
+			continue
+		}
 		key, _ := json.Marshal(field.Name)
 		fields = append(fields, fieldPlan{i, field.Name, append(key, ':'), field.IsExported()})
 	}
@@ -548,6 +552,11 @@ func (w *writer) appendValue(dst []byte, v reflect.Value, interfaceSlot bool, ob
 				break resume
 			case appendStruct:
 				if top.index == len(top.plan) {
+					if top.value.Type() == heredocwire.Redirect {
+						if flags := heredocwire.Flags(top.value); flags != 0 {
+							dst = strconv.AppendUint(append(dst, `,"`+heredocwire.Key+`":`...), flags, 10)
+						}
+					}
 					dst = append(dst, '}')
 					if top.leaves {
 						w.active.leave(top.key)
@@ -692,6 +701,10 @@ func validateValue(v reflect.Value, interfaceSlot bool, active *ancestry) error 
 				}
 				typ := top.value.Type()
 				field := typ.Field(top.index)
+				if heredocwire.IsFlagsField(typ, top.index) {
+					top.index++
+					continue
+				}
 				if !field.IsExported() {
 					stack = stack[:len(stack)-1]
 					return unwindValidate(stack, fmt.Errorf("unsupported private field %s.%s", typ, field.Name))

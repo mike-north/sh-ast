@@ -35,6 +35,7 @@ import (
 	"reflect"
 	"sync"
 
+	"eslint-sh-shim/internal/heredocwire"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -102,6 +103,9 @@ func encodeValue(val reflect.Value) (reflect.Value, string) {
 			fields := []reflect.StructField{typeField, posField, endField}
 			for i := range typ.NumField() {
 				field := typ.Field(i)
+				if !field.IsExported() {
+					continue
+				}
 				ftyp := anyType
 				if field.Type == posType {
 					ftyp = exportedPosType
@@ -111,6 +115,15 @@ func encodeValue(val reflect.Value) (reflect.Value, string) {
 					Type: ftyp,
 					Tag:  `json:",omitempty"`,
 				})
+			}
+			if typ == heredocwire.Redirect {
+				for _, name := range []string{"HdocPartial", "HdocZsh"} {
+					fields = append(fields, reflect.StructField{
+						Name: name,
+						Type: reflect.TypeFor[bool](),
+						Tag:  `json:",omitempty"`,
+					})
+				}
 			}
 			encTyp = reflect.StructOf(fields)
 			structTypeCache.Store(typ, encTyp)
@@ -125,6 +138,14 @@ func encodeValue(val reflect.Value) (reflect.Value, string) {
 		// Do the rest of the fields.
 		for i := 3; i < encTyp.NumField(); i++ {
 			ftyp := encTyp.Field(i)
+			switch ftyp.Name {
+			case "HdocPartial":
+				enc.Field(i).SetBool(heredocwire.Flags(val)&1 != 0)
+				continue
+			case "HdocZsh":
+				enc.Field(i).SetBool(heredocwire.Flags(val)&2 != 0)
+				continue
+			}
 			fval := val.FieldByName(ftyp.Name)
 			if ftyp.Type == exportedPosType {
 				encodePos(enc.Field(i), fval.Interface().(syntax.Pos))

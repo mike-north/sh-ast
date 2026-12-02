@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+
+	"eslint-sh-shim/internal/heredocwire"
 )
 
 // appendValue emits data only: interface identity controls typed nils, while
@@ -92,6 +94,11 @@ func (w *writer) referenceAppendValue(dst []byte, v reflect.Value, interfaceSlot
 				return nil, fmt.Errorf("%s.%s: %w", typ.Name(), field.name, err)
 			}
 		}
+		if typ == heredocwire.Redirect {
+			if flags := heredocwire.Flags(v); flags != 0 {
+				dst = strconv.AppendUint(append(dst, `,"`+heredocwire.Key+`":`...), flags, 10)
+			}
+		}
 		return append(dst, '}'), nil
 	case reflect.Slice:
 		if v.IsNil() {
@@ -166,6 +173,9 @@ func referenceValidateValue(v reflect.Value, interfaceSlot bool, active *ancestr
 		}
 		for i := 0; i < typ.NumField(); i++ {
 			field := typ.Field(i)
+			if heredocwire.IsFlagsField(typ, i) {
+				continue
+			}
 			if !field.IsExported() {
 				return fmt.Errorf("unsupported private field %s.%s", typ, field.Name)
 			}
@@ -253,11 +263,28 @@ func referenceDecodeValue(target reflect.Value, value any) error {
 		if obj["Type"] != typ.Name() {
 			return fmt.Errorf("expected Type %s", typ.Name())
 		}
-		if len(obj) != typ.NumField()+1 {
+		expectedKeys := typ.NumField() + 1
+		if typ == heredocwire.Redirect {
+			expectedKeys--
+			if value, present := obj[heredocwire.Key]; present {
+				expectedKeys++
+				flags, err := readUint32(value)
+				if err != nil || flags == 0 || flags > heredocwire.MaxFlags {
+					return fmt.Errorf("invalid syntax.Redirect heredoc flags")
+				}
+				if err := heredocwire.Init(target, flags); err != nil {
+					return err
+				}
+			}
+		}
+		if len(obj) != expectedKeys {
 			return fmt.Errorf("%s requires exactly its exported fields", typ.Name())
 		}
 		for i := 0; i < typ.NumField(); i++ {
 			field := typ.Field(i)
+			if heredocwire.IsFlagsField(typ, i) {
+				continue
+			}
 			entry, present := obj[field.Name]
 			if !present {
 				return fmt.Errorf("missing %s.%s", typ.Name(), field.Name)

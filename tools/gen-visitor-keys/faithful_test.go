@@ -61,11 +61,12 @@ func TestFaithfulSchemaMatchesUpstreamFields(t *testing.T) {
 			if record.Node != wantNode {
 				t.Errorf("node membership = %v, want %v", record.Node, wantNode)
 			}
-			if len(record.Fields) != typ.NumField() {
-				t.Fatalf("field count = %d, want %d", len(record.Fields), typ.NumField())
-			}
-			for i := range typ.NumField() {
-				field := typ.Field(i)
+			exported := 0
+			for field := range typ.Fields() {
+				if !field.IsExported() {
+					continue
+				}
+				exported++
 				got, ok := record.Fields[field.Name]
 				if !ok {
 					t.Errorf("missing upstream field %s", field.Name)
@@ -75,6 +76,9 @@ func TestFaithfulSchemaMatchesUpstreamFields(t *testing.T) {
 				if got.Kind != want.Kind || got.Type != want.Type || got.Nullable != want.Nullable || got.Slice != want.Slice || got.ElementNullable != want.ElementNullable {
 					t.Errorf("%s descriptor = %+v, want %+v", field.Name, got, want)
 				}
+			}
+			if len(record.Fields) != exported {
+				t.Fatalf("field count = %d, want %d exported fields", len(record.Fields), exported)
 			}
 		})
 	}
