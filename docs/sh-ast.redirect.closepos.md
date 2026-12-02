@@ -4,7 +4,7 @@
 
 ## Redirect.ClosePos property
 
-closing word of a here-document, if present
+start of the closing word of a here-document, if present
 
 Recorded source position; invalid and recovered states remain distinct.
 

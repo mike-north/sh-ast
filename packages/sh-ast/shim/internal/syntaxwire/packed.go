@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"sort"
 
+	"eslint-sh-shim/internal/heredocwire"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -133,6 +134,15 @@ func (r *packedReader) decode(target reflect.Value) error {
 				fields, ok := plans[target.Type()]
 				if !ok {
 					return fmt.Errorf("invalid packed struct %s", target.Type())
+				}
+				if target.Type() == heredocwire.Redirect {
+					flags := r.take(1)
+					if flags == "" {
+						return fmt.Errorf("truncated packed heredoc flags")
+					}
+					if err := heredocwire.Init(target, uint64(flags[0])); err != nil {
+						return err
+					}
 				}
 				stack = append(stack, packedFrame{target: target, fields: fields})
 			case reflect.Slice, reflect.String, reflect.Uint8, reflect.Uint32:

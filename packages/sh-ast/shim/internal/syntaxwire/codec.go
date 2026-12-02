@@ -21,6 +21,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"eslint-sh-shim/internal/heredocwire"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -411,6 +412,10 @@ func decodeValue(rootTarget reflect.Value, rootValue any) error {
 					continue
 				}
 				field := typ.Field(top.next)
+				if heredocwire.IsFlagsField(typ, top.next) {
+					top.next++
+					continue
+				}
 				entry, present := top.object[field.Name]
 				if !present {
 					stack = stack[:len(stack)-1]
@@ -514,7 +519,21 @@ func beginDecode(stack *[]decodeFrame, target *reflect.Value, value *any) (desce
 		if obj["Type"] != typ.Name() {
 			return false, fmt.Errorf("expected Type %s", typ.Name())
 		}
-		if len(obj) != typ.NumField()+1 {
+		expectedKeys := typ.NumField() + 1
+		if typ == heredocwire.Redirect {
+			expectedKeys-- // The private Go field has a separate optional wire spelling.
+			if value, present := obj[heredocwire.Key]; present {
+				expectedKeys++
+				flags, err := readUint32(value)
+				if err != nil || flags == 0 || flags > heredocwire.MaxFlags {
+					return false, fmt.Errorf("invalid syntax.Redirect heredoc flags")
+				}
+				if err := heredocwire.Init(*target, flags); err != nil {
+					return false, err
+				}
+			}
+		}
+		if len(obj) != expectedKeys {
 			return false, fmt.Errorf("%s requires exactly its exported fields", typ.Name())
 		}
 		*stack = append(*stack, decodeFrame{kind: decodeStruct, target: *target, object: obj})

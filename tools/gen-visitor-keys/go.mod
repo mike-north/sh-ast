@@ -10,4 +10,4 @@ require (
 )
 
 // Inspect the same immutable Go fork source that supplies the WASM syntax implementation.
-replace mvdan.cc/sh/v3 => github.com/mike-north/sh/v3 v3.14.2-0.20261130051849-b11219fe1b65
+replace mvdan.cc/sh/v3 => github.com/mike-north/sh/v3 v3.14.2-0.20261202005826-044288b4bfa2

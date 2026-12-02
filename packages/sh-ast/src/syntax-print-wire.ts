@@ -8,7 +8,7 @@ import {
 import type { GoString, Node } from '../generated/syntax-types.js';
 import { InputError } from './syntax-errors.js';
 import { operatorMaximum } from './syntax-operator.js';
-import { encodeWire, isSyntaxNode } from './syntax-wire.js';
+import { HEREDOC_FLAGS, encodeWire, isHeredocFlags, isSyntaxNode } from './syntax-wire.js';
 
 const records = new Map(
   Object.keys(SYNTAX_SCHEMA)
@@ -226,8 +226,15 @@ function packPrint(node: Node, out: PrintBuffer): Uint8Array | undefined {
       return false;
     }
     const info = records.get(type);
-    if (!info || Object.keys(value).length !== info.fields.length + 1) return false;
+    if (!info) return false;
+    const hasHeredocFlags = type === 'Redirect' && Object.hasOwn(value, HEREDOC_FLAGS);
+    const flags = hasHeredocFlags ? ownData(value, HEREDOC_FLAGS) : 0;
+    if (flags !== 0 && !isHeredocFlags(flags)) return false;
+    if (hasHeredocFlags && flags === 0) return false;
+    if (Object.keys(value).length !== info.fields.length + 1 + Number(hasHeredocFlags))
+      return false;
     if (tagged) out.byte(info.tag);
+    if (type === 'Redirect') out.byte(flags);
     active.add(value);
     stack.push({ value, fields: info.fields, index: 0 });
     return true;
