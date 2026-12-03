@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"unicode/utf8"
 
+	"eslint-sh-shim/internal/funcdeclwire"
 	"eslint-sh-shim/internal/heredocwire"
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -186,7 +187,7 @@ func encodeValue(value reflect.Value, ancestry map[uintptr]bool) (any, error) {
 		out := map[string]any{"Type": typ.Name()}
 		for i := 0; i < typ.NumField(); i++ {
 			field := typ.Field(i)
-			if heredocwire.IsFlagsField(typ, i) {
+			if heredocwire.IsFlagsField(typ, i) || funcdeclwire.IsNameWordsField(typ, i) {
 				continue
 			}
 			if !field.IsExported() {

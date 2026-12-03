@@ -126,3 +126,21 @@ func TestEncodeCacheIsPerTypeNotPerInstance(t *testing.T) {
 		t.Fatalf("encoding the same fixture twice produced different output")
 	}
 }
+
+func TestEncodeMatchesUpstreamZshNameWords(t *testing.T) {
+	const source = "f '界'\" 🐚é\" $\\\n\\\n() :\n"
+	file, err := syntax.NewParser(syntax.Variant(syntax.LangZsh)).Parse(bytes.NewBufferString(source), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var upstream, actual bytes.Buffer
+	if err := typedjson.Encode(&upstream, file); err != nil {
+		t.Fatal(err)
+	}
+	if err := Encode(&actual, file); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(upstream.Bytes(), []byte(`"NameWords":[null,{`)) || !bytes.Equal(actual.Bytes(), upstream.Bytes()) {
+		t.Fatalf("Zsh function name metadata differs from typedjson: got %s; want %s", &actual, &upstream)
+	}
+}

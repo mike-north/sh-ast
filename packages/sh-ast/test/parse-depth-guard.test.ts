@@ -76,6 +76,15 @@ function nestedArithmetic(n: number): string {
 }
 
 describe('parseSync — typed, catchable native resource error', () => {
+  it(
+    'returns a typed WASM depth error for 5,001 nested arithmetic expansions',
+    { timeout: 15_000 },
+    () => {
+      expect(() => parseSync(`echo ${nestedArithmetic(5_001)}`)).toThrow(ShParseMaxDepthError);
+      expect(parseSync('echo ok').Stmts).toHaveLength(1);
+    },
+  );
+
   it('throws a ShParseMaxDepthError (not a RangeError) for pathologically deep nesting', () => {
     expect(() => parseSync(nestedSubshells(2000))).toThrow(ShParseMaxDepthError);
   });

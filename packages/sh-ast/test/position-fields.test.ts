@@ -15,7 +15,7 @@ describe('upstream position-field classification', () => {
     ['ParamExp', ['Dollar', 'Rbrace']],
     ['ForClause', ['ForPos', 'DoPos', 'DonePos']],
     ['WhileClause', ['WhilePos', 'DoPos', 'DonePos']],
-    ['ArithmExp', ['Left', 'Right']],
+    ['ArithmExp', ['Left', 'Right', 'RightEnd']],
     ['ArithmCmd', ['Left', 'Right']],
     ['CaseClause', ['Case', 'In', 'Esac']],
     ['File', []],

@@ -220,7 +220,9 @@ function* endOf(value: Node | null): IEvaluation {
           ? add(yield node.Index, 1)
           : yield node.Param;
     case 'ArithmExp':
-      return add(unpack(node.Right), node.Bracket ? 1 : 2);
+      return node.RightEnd.IsValid
+        ? unpack(node.RightEnd)
+        : add(unpack(node.Right), node.Bracket ? 1 : 2);
     case 'ArithmCmd':
     case 'TestClause':
       return add(unpack(node.Right), 2);

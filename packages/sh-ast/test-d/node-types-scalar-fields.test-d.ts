@@ -17,6 +17,7 @@ expectNotAssignable<typeof arithmCmd.Unsigned>('x');
 declare const arithmExp: Syntax.ArithmExp;
 expectType<boolean>(arithmExp.Bracket);
 expectType<boolean>(arithmExp.Unsigned);
+expectType<Syntax.SyntaxPos>(arithmExp.RightEnd);
 expectNotAssignable<typeof arithmExp.Bracket>('x');
 expectNotAssignable<typeof arithmExp.Unsigned>('x');
 

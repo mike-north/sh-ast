@@ -201,7 +201,9 @@ describe('sequences the grammar nests still count one level per link', () => {
     }, 120_000);
 
     it(`ten more links in ${shape} leave ten fewer subshells around it`, () => {
-      expect(nestingBoundary(inSubshells, links(1)) - nestingBoundary(inSubshells, links(11))).toBe(
+      // The fork's $(( delimiter probe costs three units independently of
+      // the operator chain. Start where the grammar's per-link cost dominates.
+      expect(nestingBoundary(inSubshells, links(3)) - nestingBoundary(inSubshells, links(13))).toBe(
         10,
       );
     }, 600_000);

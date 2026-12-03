@@ -60,6 +60,7 @@ export interface ArithmExp {
     Bracket: boolean;
     Left: SyntaxPos;
     Right: SyntaxPos;
+    RightEnd: SyntaxPos;
     Type: 'ArithmExp';
     Unsigned: boolean;
     X: ArithmExpr | null;
