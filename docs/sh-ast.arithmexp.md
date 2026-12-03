@@ -98,6 +98,27 @@ Recorded source position; invalid and recovered states remain distinct.
 </td></tr>
 <tr><td>
 
+[RightEnd](./sh-ast.arithmexp.rightend.md)
+
+
+</td><td>
+
+
+</td><td>
+
+[SyntaxPos](./sh-ast.syntaxpos.md)
+
+
+</td><td>
+
+exclusive end of a noncontiguous closing delimiter
+
+Recorded source position; invalid and recovered states remain distinct.
+
+
+</td></tr>
+<tr><td>
+
 [Type](./sh-ast.arithmexp.type.md)
 
 
