@@ -125,18 +125,31 @@ func buildFaithfulSchema(loaded *packages.Package) (*faithfulSchema, error) {
 		}
 		for i := range st.NumFields() {
 			field := st.Field(i)
-			if !field.Exported() {
+			fieldName := field.Name()
+			isFuncNameWords := fieldName == "nameWords" && name == "FuncDecl"
+			if !field.Exported() && !isFuncNameWords {
 				continue
 			}
-			if field.Name() == "Type" {
+			if fieldName == "Type" {
 				return nil, fmt.Errorf("syntax.%s.Type collides with the binding discriminator", name)
 			}
 			shape, err := classifyFaithfulField(field.Type(), recordNames, ifaceNames, schema.Operators)
 			if err != nil {
 				return nil, fmt.Errorf("syntax.%s.%s: %w", name, field.Name(), err)
 			}
-			shape.Doc = docs.Fields[name][field.Name()]
-			record.Fields[field.Name()] = shape
+			shape.Doc = docs.Fields[name][fieldName]
+			if isFuncNameWords {
+				if shape.Kind != "struct" || shape.Type != "Word" || !shape.Slice || !shape.ElementNullable {
+					return nil, fmt.Errorf("syntax.FuncDecl.nameWords has unsupported type %s", field.Type())
+				}
+				// The fork's typed JSON already exposes this private Go field.
+				fieldName = "NameWords"
+				shape.Doc = "Source spellings retained for Zsh function names that require expansion or quote removal. " +
+					"With Names, use the same index in both slices. A null Names entry denotes an expanding name whose unexpanded syntax is in NameWords. " +
+					"When Name is present, NameWords can retain its quoted spelling at index zero. " +
+					"An absent word means that the corresponding literal retains the spelling."
+			}
+			record.Fields[fieldName] = shape
 		}
 		schema.Records[name] = record
 	}

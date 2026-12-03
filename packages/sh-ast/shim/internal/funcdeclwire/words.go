@@ -7,7 +7,8 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-const Key = "$NameWords"
+// Key matches the field spelling used by the fork’s typed JSON codec.
+const Key = "NameWords"
 
 var FuncDecl = reflect.TypeFor[syntax.FuncDecl]()
 

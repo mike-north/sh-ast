@@ -201,7 +201,8 @@ func (r *packedReader) decode(target reflect.Value) error {
 					frame.next++ // Type is encoded by the enclosing interface, when present.
 				}
 				if frame.next < len(frame.fields) {
-					target = frame.target.Field(frame.fields[frame.next].index)
+					field := frame.fields[frame.next]
+					target = wireFieldValue(frame.target, field.index, field.name)
 					frame.next++
 					break
 				}

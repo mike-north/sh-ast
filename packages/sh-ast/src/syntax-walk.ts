@@ -172,6 +172,8 @@ const RUN_INTERFACES = 2;
 const RUN_STMT_COMMENTS = 3;
 /** Case-item or array-element comments, deferring the first after the item's start. */
 const RUN_ITEM_COMMENTS = 4;
+/** Zsh name slots use a live source word when the captured literal slot is nil. */
+const RUN_FUNC_NAMES = 5;
 
 /**
  * One entered node with children, suspended between its children. Frames are
@@ -441,10 +443,16 @@ function nextChild(frame: IFrame): Node | null | typeof done {
         frame.run = RUN_NONE;
         frame.items = null;
       } else {
-        const slot = (frame.items ?? [])[frame.cursor++];
+        const index = frame.cursor++;
+        const slot = (frame.items ?? [])[index];
         switch (frame.run) {
           case RUN_POINTERS:
             return pointer(slot, frame.element);
+          case RUN_FUNC_NAMES: {
+            const name = slot ?? (frame.node as N<'FuncDecl'>).NameWords?.[index];
+            if (name != null) return name;
+            continue;
+          }
           case RUN_INTERFACES:
             // A hole reaches the callback as null, as a nil interface does.
             return orNull(slot);
@@ -676,7 +684,7 @@ function step(frame: IFrame): Node | null | typeof done | typeof stepping {
         // falls through
         case 1:
           frame.index = 1 + 1;
-          if (begin(frame, decl.Names, RUN_POINTERS, 'Lit')) return stepping;
+          if (begin(frame, decl.Names, RUN_FUNC_NAMES, 'Lit')) return stepping;
         // falls through
         case 2:
           frame.index = 2 + 1;

@@ -4,7 +4,7 @@
 
 ## FuncDecl.Names property
 
-When declaring many func names with `LangZsh`<!-- -->.
+Names holds the name slots of a `LangZsh` declaration with multiple names or an expanding name. A nil slot denotes a name whose spelling is a word that requires expansion. `Walk` visits these words.
 
 Ordered upstream entries. Null preserves a nil slice and differs from an empty array. Null entries preserve nil elements.
 

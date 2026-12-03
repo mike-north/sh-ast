@@ -62,14 +62,30 @@ func buildPlan(typ reflect.Type) []fieldPlan {
 	fields = append(fields, fieldPlan{-1, "Type", append([]byte(`"Type":`), typeName...), true})
 	for i := 0; i < typ.NumField(); i++ {
 		field := typ.Field(i)
-		if heredocwire.IsFlagsField(typ, i) || funcdeclwire.IsNameWordsField(typ, i) {
+		if heredocwire.IsFlagsField(typ, i) {
 			continue
 		}
-		key, _ := json.Marshal(field.Name)
-		fields = append(fields, fieldPlan{i, field.Name, append(key, ':'), field.IsExported()})
+		name := wireFieldName(typ, field)
+		key, _ := json.Marshal(name)
+		fields = append(fields, fieldPlan{i, name, append(key, ':'), field.IsExported() || name == funcdeclwire.Key})
 	}
 	sort.Slice(fields, func(i, j int) bool { return fields[i].name < fields[j].name })
 	return fields
+}
+
+// NameWords is private Go storage with a public typed JSON spelling.
+func wireFieldName(typ reflect.Type, field reflect.StructField) string {
+	if funcdeclwire.IsNameWordsField(typ, field.Index[0]) {
+		return funcdeclwire.Key
+	}
+	return field.Name
+}
+
+func wireFieldValue(value reflect.Value, index int, name string) reflect.Value {
+	if name == funcdeclwire.Key && funcdeclwire.IsNameWordsField(value.Type(), index) {
+		return funcdeclwire.Words(value)
+	}
+	return value.Field(index)
 }
 
 // reference identifies active recursion, not all previously visited objects.
@@ -558,20 +574,6 @@ func (w *writer) appendValue(dst []byte, v reflect.Value, interfaceSlot bool, ob
 							dst = strconv.AppendUint(append(dst, `,"`+heredocwire.Key+`":`...), flags, 10)
 						}
 					}
-					if top.value.Type() == funcdeclwire.FuncDecl {
-						words := funcdeclwire.Words(top.value)
-						if words.Len() > 0 {
-							// Use the same ancestry for cycle checks. The printer-only
-							// occurrences and positions stay outside the public tree.
-							metadata := writer{active: w.active}
-							data, err := metadata.appendValue(nil, words, false, false)
-							if err != nil {
-								stack = stack[:len(stack)-1]
-								return nil, unwindAppend(stack, fmt.Errorf("FuncDecl name words: %w", err))
-							}
-							dst = AppendString(append(dst, `,"`+funcdeclwire.Key+`":`...), string(data))
-						}
-					}
 					dst = append(dst, '}')
 					if top.leaves {
 						w.active.leave(top.key)
@@ -593,7 +595,7 @@ func (w *writer) appendValue(dst []byte, v reflect.Value, interfaceSlot bool, ob
 					stack = stack[:len(stack)-1]
 					return nil, unwindAppend(stack, fmt.Errorf("unsupported private field %s.%s", typ, field.name))
 				}
-				v, interfaceSlot, observedPointer = top.value.Field(field.index), false, false
+				v, interfaceSlot, observedPointer = wireFieldValue(top.value, field.index, field.name), false, false
 				break resume
 			}
 		}
@@ -619,7 +621,7 @@ func unwindValidate(stack []validateFrame, err error) error {
 			typ := frame.value.Type()
 			prefix.WriteString(typ.Name())
 			prefix.WriteByte('.')
-			prefix.WriteString(typ.Field(frame.index - 1).Name)
+			prefix.WriteString(wireFieldName(typ, typ.Field(frame.index-1)))
 			prefix.WriteString(": ")
 		}
 	}
@@ -716,15 +718,16 @@ func validateValue(v reflect.Value, interfaceSlot bool, active *ancestry) error 
 				}
 				typ := top.value.Type()
 				field := typ.Field(top.index)
-				if heredocwire.IsFlagsField(typ, top.index) || funcdeclwire.IsNameWordsField(typ, top.index) {
+				if heredocwire.IsFlagsField(typ, top.index) {
 					top.index++
 					continue
 				}
-				if !field.IsExported() {
+				name := wireFieldName(typ, field)
+				if !field.IsExported() && name != funcdeclwire.Key {
 					stack = stack[:len(stack)-1]
 					return unwindValidate(stack, fmt.Errorf("unsupported private field %s.%s", typ, field.Name))
 				}
-				v, interfaceSlot = top.value.Field(top.index), false
+				v, interfaceSlot = wireFieldValue(top.value, top.index, name), false
 				top.index++
 				break resume
 			}

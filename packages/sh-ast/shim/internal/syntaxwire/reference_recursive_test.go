@@ -1,7 +1,7 @@
 package syntaxwire
 
 // Reference implementations used only by tests. These are the original recursive
-// encoder, validator and decoder, kept verbatim (apart from their names) so that
+// encoder, validator and decoder, kept recursive so that
 // differential tests can prove the explicit-stack versions produce identical bytes,
 // occurrence queues, errors and decoded values. They are never called by production.
 
@@ -90,7 +90,7 @@ func (w *writer) referenceAppendValue(dst []byte, v reflect.Value, interfaceSlot
 				return nil, fmt.Errorf("unsupported private field %s.%s", typ, field.name)
 			}
 			var err error
-			dst, err = w.referenceAppendValue(dst, v.Field(field.index), false, false)
+			dst, err = w.referenceAppendValue(dst, wireFieldValue(v, field.index, field.name), false, false)
 			if err != nil {
 				return nil, fmt.Errorf("%s.%s: %w", typ.Name(), field.name, err)
 			}
@@ -98,17 +98,6 @@ func (w *writer) referenceAppendValue(dst []byte, v reflect.Value, interfaceSlot
 		if typ == heredocwire.Redirect {
 			if flags := heredocwire.Flags(v); flags != 0 {
 				dst = strconv.AppendUint(append(dst, `,"`+heredocwire.Key+`":`...), flags, 10)
-			}
-		}
-		if typ == funcdeclwire.FuncDecl {
-			words := funcdeclwire.Words(v)
-			if words.Len() > 0 {
-				metadata := writer{active: w.active}
-				data, err := metadata.referenceAppendValue(nil, words, false, false)
-				if err != nil {
-					return nil, fmt.Errorf("FuncDecl name words: %w", err)
-				}
-				dst = AppendString(append(dst, `,"`+funcdeclwire.Key+`":`...), string(data))
 			}
 		}
 		return append(dst, '}'), nil
@@ -185,14 +174,15 @@ func referenceValidateValue(v reflect.Value, interfaceSlot bool, active *ancestr
 		}
 		for i := 0; i < typ.NumField(); i++ {
 			field := typ.Field(i)
-			if heredocwire.IsFlagsField(typ, i) || funcdeclwire.IsNameWordsField(typ, i) {
+			if heredocwire.IsFlagsField(typ, i) {
 				continue
 			}
-			if !field.IsExported() {
+			name := wireFieldName(typ, field)
+			if !field.IsExported() && name != funcdeclwire.Key {
 				return fmt.Errorf("unsupported private field %s.%s", typ, field.Name)
 			}
-			if err := referenceValidateValue(v.Field(i), false, active); err != nil {
-				return fmt.Errorf("%s.%s: %w", typ.Name(), field.Name, err)
+			if err := referenceValidateValue(wireFieldValue(v, i, name), false, active); err != nil {
+				return fmt.Errorf("%s.%s: %w", typ.Name(), name, err)
 			}
 		}
 		return nil
@@ -289,29 +279,21 @@ func referenceDecodeValue(target reflect.Value, value any) error {
 				}
 			}
 		}
-		if typ == funcdeclwire.FuncDecl {
-			expectedKeys--
-			if value, present := obj[funcdeclwire.Key]; present {
-				expectedKeys++
-				if err := decodeNameWords(target, value); err != nil {
-					return err
-				}
-			}
-		}
 		if len(obj) != expectedKeys {
 			return fmt.Errorf("%s requires exactly its exported fields", typ.Name())
 		}
 		for i := 0; i < typ.NumField(); i++ {
 			field := typ.Field(i)
-			if heredocwire.IsFlagsField(typ, i) || funcdeclwire.IsNameWordsField(typ, i) {
+			if heredocwire.IsFlagsField(typ, i) {
 				continue
 			}
-			entry, present := obj[field.Name]
+			name := wireFieldName(typ, field)
+			entry, present := obj[name]
 			if !present {
-				return fmt.Errorf("missing %s.%s", typ.Name(), field.Name)
+				return fmt.Errorf("missing %s.%s", typ.Name(), name)
 			}
-			if err := referenceDecodeValue(target.Field(i), entry); err != nil {
-				return fmt.Errorf("%s.%s: %w", typ.Name(), field.Name, err)
+			if err := referenceDecodeValue(wireFieldValue(target, i, name), entry); err != nil {
+				return fmt.Errorf("%s.%s: %w", typ.Name(), name, err)
 			}
 		}
 		return nil

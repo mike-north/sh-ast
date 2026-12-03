@@ -92,7 +92,28 @@ Null preserves the upstream absence of this component.
 
 </td><td>
 
-When declaring many func names with `LangZsh`<!-- -->.
+Names holds the name slots of a `LangZsh` declaration with multiple names or an expanding name. A nil slot denotes a name whose spelling is a word that requires expansion. `Walk` visits these words.
+
+Ordered upstream entries. Null preserves a nil slice and differs from an empty array. Null entries preserve nil elements.
+
+
+</td></tr>
+<tr><td>
+
+[NameWords](./sh-ast.funcdecl.namewords.md)
+
+
+</td><td>
+
+
+</td><td>
+
+([Word](./sh-ast.word.md) \| null)\[\] \| null
+
+
+</td><td>
+
+Source spellings retained for Zsh function names that require expansion or quote removal. With Names, use the same index in both slices. A null Names entry denotes an expanding name whose unexpanded syntax is in NameWords. When Name is present, NameWords can retain its quoted spelling at index zero. An absent word means that the corresponding literal retains the spelling.
 
 Ordered upstream entries. Null preserves a nil slice and differs from an empty array. Null entries preserve nil elements.
 

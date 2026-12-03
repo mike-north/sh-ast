@@ -1,9 +1,9 @@
 {
   "module": "mvdan.cc/sh/v3",
   "fork": "github.com/mike-north/sh/v3",
-  "version": "v3.14.2-0.20261202234917-d491b6a18a0d",
-  "revision": "d491b6a18a0de425930ed8573ed2c749a44daefe",
-  "sum": "h1:xlURh+GewOr0k2iUWWgy89XOrXHFVPAK2WjZEzwEBMs=",
+  "version": "v3.14.2-0.20261203202829-d8e76da2d2d3",
+  "revision": "d8e76da2d2d37fbba9c2c847a4f7610033836faa",
+  "sum": "h1:T7sUw+ZXHSc9AFZjHg/6Sv3NDvIvIhaViia6N0MsUhQ=",
   "goModSum": "h1:syYCoFET8w9tvevxiXUtY8/ICrU+l26jHmhJDra3Vwo=",
   "upstream": {
     "version": "v3.14.1"
