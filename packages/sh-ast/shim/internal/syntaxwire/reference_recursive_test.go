@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strconv"
 
+	"eslint-sh-shim/internal/funcdeclwire"
 	"eslint-sh-shim/internal/heredocwire"
 )
 
@@ -99,6 +100,17 @@ func (w *writer) referenceAppendValue(dst []byte, v reflect.Value, interfaceSlot
 				dst = strconv.AppendUint(append(dst, `,"`+heredocwire.Key+`":`...), flags, 10)
 			}
 		}
+		if typ == funcdeclwire.FuncDecl {
+			words := funcdeclwire.Words(v)
+			if words.Len() > 0 {
+				metadata := writer{active: w.active}
+				data, err := metadata.referenceAppendValue(nil, words, false, false)
+				if err != nil {
+					return nil, fmt.Errorf("FuncDecl name words: %w", err)
+				}
+				dst = AppendString(append(dst, `,"`+funcdeclwire.Key+`":`...), string(data))
+			}
+		}
 		return append(dst, '}'), nil
 	case reflect.Slice:
 		if v.IsNil() {
@@ -173,7 +185,7 @@ func referenceValidateValue(v reflect.Value, interfaceSlot bool, active *ancestr
 		}
 		for i := 0; i < typ.NumField(); i++ {
 			field := typ.Field(i)
-			if heredocwire.IsFlagsField(typ, i) {
+			if heredocwire.IsFlagsField(typ, i) || funcdeclwire.IsNameWordsField(typ, i) {
 				continue
 			}
 			if !field.IsExported() {
@@ -277,12 +289,21 @@ func referenceDecodeValue(target reflect.Value, value any) error {
 				}
 			}
 		}
+		if typ == funcdeclwire.FuncDecl {
+			expectedKeys--
+			if value, present := obj[funcdeclwire.Key]; present {
+				expectedKeys++
+				if err := decodeNameWords(target, value); err != nil {
+					return err
+				}
+			}
+		}
 		if len(obj) != expectedKeys {
 			return fmt.Errorf("%s requires exactly its exported fields", typ.Name())
 		}
 		for i := 0; i < typ.NumField(); i++ {
 			field := typ.Field(i)
-			if heredocwire.IsFlagsField(typ, i) {
+			if heredocwire.IsFlagsField(typ, i) || funcdeclwire.IsNameWordsField(typ, i) {
 				continue
 			}
 			entry, present := obj[field.Name]

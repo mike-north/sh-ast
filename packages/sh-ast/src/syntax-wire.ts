@@ -14,6 +14,9 @@ import {
 import type { File, GoString, Node, SyntaxPos } from '../generated/syntax-types.js';
 
 /** Internal printer state retained as plain data so copies of parsed trees keep it. @internal */
+const FUNC_DECL_NAME_WORDS = '$NameWords';
+
+/** Internal printer state retained as plain data so copies of parsed trees keep it. @internal */
 export const HEREDOC_FLAGS = '$HeredocFlags';
 
 /** The fork uses two bits. A missing member represents a zero flag byte. @internal */
@@ -353,7 +356,16 @@ function openRecord(value: unknown, check: Validation, stack: ValidationFrame[])
   const fields = fieldEntries(value.Type);
   const hasHeredocFlags = value.Type === 'Redirect' && Object.hasOwn(value, HEREDOC_FLAGS);
   if (hasHeredocFlags && !isHeredocFlags(value[HEREDOC_FLAGS])) return false;
-  if (Object.keys(value).length !== fields.length + 1 + Number(hasHeredocFlags)) return false;
+  const hasNameWords = value.Type === 'FuncDecl' && Object.hasOwn(value, FUNC_DECL_NAME_WORDS);
+  if (hasNameWords) {
+    const words = value[FUNC_DECL_NAME_WORDS];
+    if (typeof words !== 'string' || words.length === 0) return false;
+  }
+  if (
+    Object.keys(value).length !==
+    fields.length + 1 + Number(hasHeredocFlags) + Number(hasNameWords)
+  )
+    return false;
   check.active?.add(value);
   stack.push({ value, fields, field: 0, items: null, item: 0 });
   return true;

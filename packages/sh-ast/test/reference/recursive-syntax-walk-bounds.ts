@@ -188,7 +188,9 @@ export function end(value: Node | null): IPosition {
           ? add(end(node.Index), 1)
           : end(node.Param);
     case 'ArithmExp':
-      return add(unpack(node.Right), node.Bracket ? 1 : 2);
+      return node.RightEnd.IsValid
+        ? unpack(node.RightEnd)
+        : add(unpack(node.Right), node.Bracket ? 1 : 2);
     case 'ArithmCmd':
     case 'TestClause':
       return add(unpack(node.Right), 2);

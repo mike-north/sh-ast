@@ -258,14 +258,17 @@ func process(text string, dialect string, filename string) uintptr {
 //go:wasmexport syntaxProcess
 func syntaxProcess(operation string, payload string, options string) uintptr {
 	result := append(syntaxbridge.Process(operation, payload, options), 0)
-	// Large parse responses leave substantial transient allocations in the Go
-	// heap. Collect once the client releases the result so the next operation
-	// can reuse those spans. Repeated WASM growth otherwise causes V8 to rescan
-	// the live JS tree during calls such as printSync.
+	// Large tree transfers leave substantial transient allocations in the Go
+	// heap. Collect on result release, after the caller has also released the
+	// input buffers. The next operation can then reuse those spans without
+	// growing linear memory and making V8 rescan the live JS tree.
 	const largeParseResultBytes = 8 << 20
-	collectAfterRelease := len(result) >= largeParseResultBytes &&
+	const largePrintRequestBytes = 4 << 20
+	largeParse := len(result) >= largeParseResultBytes &&
 		(operation == "parse" || operation == "parse-with-positions")
-	return pin(result, collectAfterRelease)
+	// A packed print request is much smaller than its reconstructed Go tree.
+	largePrint := operation == "print" && len(payload) >= largePrintRequestBytes
+	return pin(result, largeParse || largePrint)
 }
 
 // syntaxLastParseNanoseconds reports how long the most recent parse or

@@ -13,6 +13,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"eslint-sh-shim/internal/funcdeclwire"
 	"eslint-sh-shim/internal/heredocwire"
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -61,7 +62,7 @@ func buildPlan(typ reflect.Type) []fieldPlan {
 	fields = append(fields, fieldPlan{-1, "Type", append([]byte(`"Type":`), typeName...), true})
 	for i := 0; i < typ.NumField(); i++ {
 		field := typ.Field(i)
-		if heredocwire.IsFlagsField(typ, i) {
+		if heredocwire.IsFlagsField(typ, i) || funcdeclwire.IsNameWordsField(typ, i) {
 			continue
 		}
 		key, _ := json.Marshal(field.Name)
@@ -557,6 +558,20 @@ func (w *writer) appendValue(dst []byte, v reflect.Value, interfaceSlot bool, ob
 							dst = strconv.AppendUint(append(dst, `,"`+heredocwire.Key+`":`...), flags, 10)
 						}
 					}
+					if top.value.Type() == funcdeclwire.FuncDecl {
+						words := funcdeclwire.Words(top.value)
+						if words.Len() > 0 {
+							// Use the same ancestry for cycle checks. The printer-only
+							// occurrences and positions stay outside the public tree.
+							metadata := writer{active: w.active}
+							data, err := metadata.appendValue(nil, words, false, false)
+							if err != nil {
+								stack = stack[:len(stack)-1]
+								return nil, unwindAppend(stack, fmt.Errorf("FuncDecl name words: %w", err))
+							}
+							dst = AppendString(append(dst, `,"`+funcdeclwire.Key+`":`...), string(data))
+						}
+					}
 					dst = append(dst, '}')
 					if top.leaves {
 						w.active.leave(top.key)
@@ -701,7 +716,7 @@ func validateValue(v reflect.Value, interfaceSlot bool, active *ancestry) error 
 				}
 				typ := top.value.Type()
 				field := typ.Field(top.index)
-				if heredocwire.IsFlagsField(typ, top.index) {
+				if heredocwire.IsFlagsField(typ, top.index) || funcdeclwire.IsNameWordsField(typ, top.index) {
 					top.index++
 					continue
 				}

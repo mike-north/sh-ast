@@ -35,6 +35,7 @@ import (
 	"reflect"
 	"sync"
 
+	"eslint-sh-shim/internal/funcdeclwire"
 	"eslint-sh-shim/internal/heredocwire"
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -125,6 +126,13 @@ func encodeValue(val reflect.Value) (reflect.Value, string) {
 					})
 				}
 			}
+			if typ == funcdeclwire.FuncDecl {
+				fields = append(fields, reflect.StructField{
+					Name: "NameWords",
+					Type: anyType,
+					Tag:  `json:",omitempty"`,
+				})
+			}
 			encTyp = reflect.StructOf(fields)
 			structTypeCache.Store(typ, encTyp)
 		}
@@ -147,6 +155,9 @@ func encodeValue(val reflect.Value) (reflect.Value, string) {
 				continue
 			}
 			fval := val.FieldByName(ftyp.Name)
+			if ftyp.Name == "NameWords" {
+				fval = funcdeclwire.Words(val)
+			}
 			if ftyp.Type == exportedPosType {
 				encodePos(enc.Field(i), fval.Interface().(syntax.Pos))
 			} else {
@@ -168,7 +179,9 @@ func encodeValue(val reflect.Value) (reflect.Value, string) {
 		for i := range n {
 			elem := val.Index(i)
 			encElem, _ := encodeValue(elem)
-			enc.Index(i).Set(encElem)
+			if encElem.IsValid() {
+				enc.Index(i).Set(encElem)
+			}
 		}
 		return enc, ""
 	case reflect.Bool:
