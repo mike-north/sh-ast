@@ -15,7 +15,7 @@
     "mvdan-sh",
     "typescript"
   ],
-  "version": "0.15.0",
+  "version": "0.16.0",
   "author": "Mike North <michael.l.north@gmail.com>",
   "repository": {
     "type": "git",
