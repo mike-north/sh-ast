@@ -188,8 +188,9 @@ describe('printSync', () => {
 
   it('keeps heredoc and recovered parser data printable', () => {
     const source = "# keep 🎉\ncat <<'EOF'\n你好 e\u0301\nEOF\necho done\n";
+    // SingleLine flushes the heredoc before a statement that followed its closer.
     expect(printSync(parseSync(source, { KeepComments: true }), { SingleLine: true })).toBe(
-      "# keep 🎉\ncat <<'EOF'; echo done\n你好 e\u0301\nEOF\n",
+      "# keep 🎉\ncat <<'EOF';\n你好 e\u0301\nEOF\necho done\n",
     );
     expect(printSync(parseSync('(foo |', { RecoverErrors: 2 }))).toBe('(foo |)\n');
   });

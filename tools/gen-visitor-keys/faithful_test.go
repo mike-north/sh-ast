@@ -63,11 +63,14 @@ func TestFaithfulSchemaMatchesUpstreamFields(t *testing.T) {
 			}
 			exported := 0
 			for field := range typ.Fields() {
-				if !field.IsExported() {
+				name := field.Name
+				if typ == reflect.TypeFor[syntax.FuncDecl]() && name == "nameWords" {
+					name = "NameWords" // The fork exposes the field under this typed JSON key.
+				} else if !field.IsExported() {
 					continue
 				}
 				exported++
-				got, ok := record.Fields[field.Name]
+				got, ok := record.Fields[name]
 				if !ok {
 					t.Errorf("missing upstream field %s", field.Name)
 					continue
@@ -78,7 +81,7 @@ func TestFaithfulSchemaMatchesUpstreamFields(t *testing.T) {
 				}
 			}
 			if len(record.Fields) != exported {
-				t.Fatalf("field count = %d, want %d exported fields", len(record.Fields), exported)
+				t.Fatalf("field count = %d, want %d wire fields", len(record.Fields), exported)
 			}
 		})
 	}

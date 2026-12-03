@@ -235,11 +235,16 @@ function visit(node: Node | null, callback: ICallback): void {
         pointer(node.X, 'Stmt', callback);
         pointer(node.Y, 'Stmt', callback);
         break;
-      case 'FuncDecl':
+      case 'FuncDecl': {
         optional(node.Name, callback);
-        list(node.Names, 'Lit', callback);
+        const names = node.Names;
+        const length = names?.length ?? 0;
+        for (let i = 0; i < length; i++) {
+          optional(names?.[i] ?? node.NameWords?.[i] ?? null, callback);
+        }
         pointer(node.Body, 'Stmt', callback);
         break;
+      }
       case 'Word':
       case 'DblQuoted':
         list(node.Parts, null, callback);

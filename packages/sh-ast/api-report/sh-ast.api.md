@@ -460,6 +460,7 @@ export interface FuncDecl {
     Body: Stmt | null;
     Name: Lit | null;
     Names: (Lit | null)[] | null;
+    NameWords: (Word | null)[] | null;
     Parens: boolean;
     Position: SyntaxPos;
     RsrvWord: boolean;

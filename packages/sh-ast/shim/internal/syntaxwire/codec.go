@@ -21,7 +21,6 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"eslint-sh-shim/internal/funcdeclwire"
 	"eslint-sh-shim/internal/heredocwire"
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -417,16 +416,13 @@ func decodeValue(rootTarget reflect.Value, rootValue any) error {
 					top.next++
 					continue
 				}
-				if funcdeclwire.IsNameWordsField(typ, top.next) {
-					top.next++
-					continue
-				}
-				entry, present := top.object[field.Name]
+				name := wireFieldName(typ, field)
+				entry, present := top.object[name]
 				if !present {
 					stack = stack[:len(stack)-1]
-					return unwindDecode(stack, fmt.Errorf("missing %s.%s", typ.Name(), field.Name))
+					return unwindDecode(stack, fmt.Errorf("missing %s.%s", typ.Name(), name))
 				}
-				target, value = top.target.Field(top.next), entry
+				target, value = wireFieldValue(top.target, top.next, name), entry
 				top.next++
 			case decodeSlice:
 				if top.next == len(top.entries) {
@@ -453,7 +449,7 @@ func unwindDecode(stack []decodeFrame, err error) error {
 			typ := frame.target.Type()
 			prefix.WriteString(typ.Name())
 			prefix.WriteByte('.')
-			prefix.WriteString(typ.Field(frame.next - 1).Name)
+			prefix.WriteString(wireFieldName(typ, typ.Field(frame.next-1)))
 			prefix.WriteString(": ")
 		case decodeSlice:
 			prefix.WriteString("index ")
@@ -534,15 +530,6 @@ func beginDecode(stack *[]decodeFrame, target *reflect.Value, value *any) (desce
 					return false, fmt.Errorf("invalid syntax.Redirect heredoc flags")
 				}
 				if err := heredocwire.Init(*target, flags); err != nil {
-					return false, err
-				}
-			}
-		}
-		if typ == funcdeclwire.FuncDecl {
-			expectedKeys--
-			if value, present := obj[funcdeclwire.Key]; present {
-				expectedKeys++
-				if err := decodeNameWords(*target, value); err != nil {
 					return false, err
 				}
 			}
@@ -660,25 +647,4 @@ func positionFromObservations(expected Position) (syntax.Pos, error) {
 		return syntax.Pos{}, fmt.Errorf("position observations are inconsistent with upstream state")
 	}
 	return position, nil
-}
-
-// The printer metadata is its own wire value, so its words do not contribute
-// public node identities to snapshots or to traversal.
-func decodeNameWords(target reflect.Value, value any) error {
-	text, ok := value.(string)
-	if !ok || text == "" {
-		return fmt.Errorf("invalid syntax.FuncDecl name words")
-	}
-	words, err := ReadJSON([]byte(text))
-	if err != nil {
-		return fmt.Errorf("invalid syntax.FuncDecl name words: %w", err)
-	}
-	entries, ok := words.([]any)
-	if !ok || len(entries) == 0 {
-		return fmt.Errorf("invalid syntax.FuncDecl name words")
-	}
-	if err := decodeValue(funcdeclwire.Words(target), entries); err != nil {
-		return fmt.Errorf("invalid syntax.FuncDecl name words: %w", err)
-	}
-	return nil
 }
