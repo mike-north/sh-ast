@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { posix } from 'node:path';
 
 const [base, branch, headRepository, author] = process.argv.slice(2);
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
@@ -39,7 +39,7 @@ try {
         JSON.stringify(before.manifests.get(path)) !== JSON.stringify(after.manifests.get(path))
       )
         violations.push(`${path}: version changed`);
-      const changelog = join(dirname(path), 'CHANGELOG.md');
+      const changelog = posix.join(posix.dirname(path), 'CHANGELOG.md');
       if (changed.has(changelog)) violations.push(`${changelog}: changed`);
     }
     if (violations.length) {

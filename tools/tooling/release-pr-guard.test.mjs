@@ -18,6 +18,9 @@ test('release PR guard compares published files in real Git histories', async (t
   git('init', '-q');
   git('config', 'user.name', 'Test');
   git('config', 'user.email', 'test@example.com');
+  git('config', 'commit.gpgsign', 'false');
+  git('config', 'core.hooksPath', join(dir, 'empty-hooks'));
+  mkdirSync(join(dir, 'empty-hooks'));
   write('packages/example/package.json', '{"name":"example","version":"0.1.0"}\n');
   write('packages/example/CHANGELOG.md', '# Changelog\n');
   git('add', '.');
