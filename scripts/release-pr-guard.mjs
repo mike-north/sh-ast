@@ -1,0 +1,55 @@
+import { execFileSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+
+const [base, branch, headRepository, author] = process.argv.slice(2);
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
+
+try {
+  if (!base || !branch || !headRepository || !author) throw new Error('Missing PR context');
+  // Only the Changesets action's PR from this repository gets the exemption.
+  if (
+    branch === 'changeset-release/main' &&
+    headRepository === 'mike-north/sh-ast' &&
+    author === 'github-actions[bot]'
+  ) {
+    console.log('Changesets Version Packages PR.');
+  } else {
+    const tree = (ref) => {
+      const files = new Set(
+        git('ls-tree', '-r', '--name-only', '-z', ref).split('\0').filter(Boolean),
+      );
+      const manifests = new Map();
+      for (const path of files) {
+        if (path !== 'package.json' && !path.endsWith('/package.json')) continue;
+        const manifest = JSON.parse(git('show', `${ref}:${path}`));
+        if (manifest.private !== true) manifests.set(path, manifest.version);
+      }
+      return { files, manifests };
+    };
+    const before = tree(base);
+    const after = tree('HEAD');
+    const changed = new Set(
+      git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD').split('\0').filter(Boolean),
+    );
+    const violations = [];
+    for (const path of new Set([...before.manifests.keys(), ...after.manifests.keys()])) {
+      if (
+        !before.manifests.has(path) ||
+        !after.manifests.has(path) ||
+        JSON.stringify(before.manifests.get(path)) !== JSON.stringify(after.manifests.get(path))
+      )
+        violations.push(`${path}: version changed`);
+      const changelog = join(dirname(path), 'CHANGELOG.md');
+      if (changed.has(changelog)) violations.push(`${changelog}: changed`);
+    }
+    if (violations.length) {
+      throw new Error(
+        `${violations.join('\n')}\nVersions are set by changesets: add a .changeset/*.md file instead.`,
+      );
+    }
+    console.log('Published package versions and changelogs are unchanged.');
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

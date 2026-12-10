@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { test } from 'node:test';
+
+const script = resolve('scripts/release-pr-guard.mjs');
+
+test('release PR guard compares published files in real Git histories', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'release-pr-guard-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+  const write = (path, contents) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), contents);
+  };
+  git('init', '-q');
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.com');
+  write('packages/example/package.json', '{"name":"example","version":"0.1.0"}\n');
+  write('packages/example/CHANGELOG.md', '# Changelog\n');
+  git('add', '.');
+  git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD');
+  const run = (branch = 'feature', owner = 'mike-north/sh-ast', author = 'github-actions[bot]') =>
+    spawnSync(process.execPath, [script, base, branch, owner, author], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+  const reset = () => git('reset', '--hard', '-q', base);
+  const commit = () => {
+    git('add', '-A');
+    git('commit', '-qm', 'change');
+  };
+
+  write('packages/example/package.json', '{"name":"example","version":"0.2.0"}\n');
+  commit();
+  let result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /versions are set by changesets.*\.changeset\/\*\.md/i);
+  assert.equal(run('changeset-release/main').status, 0);
+  assert.equal(run('changeset-release/main', 'fork/sh-ast').status, 1);
+  assert.equal(run('changeset-release/main', 'mike-north/sh-ast', 'someone').status, 1);
+
+  reset();
+  write('packages/example/CHANGELOG.md', '# Changelog\n\nChanged\n');
+  commit();
+  assert.equal(run().status, 1);
+
+  reset();
+  write(
+    'packages/example/package.json',
+    '{"name":"example","version":"0.1.0","description":"new"}\n',
+  );
+  commit();
+  assert.equal(run().status, 0);
+
+  reset();
+  write('.changeset/example.md', '---\n"example": minor\n---\n\nExample\n');
+  commit();
+  assert.equal(run().status, 0);
+
+  reset();
+  git('mv', 'packages/example', 'packages/renamed');
+  commit();
+  assert.equal(run().status, 1);
+
+  reset();
+  write('packages/new/package.json', '{"name":"new","version":"0.1.0"}\n');
+  commit();
+  assert.equal(run().status, 1);
+});
