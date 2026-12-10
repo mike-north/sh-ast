@@ -26,11 +26,16 @@ try {
       }
       // Keep discovery aligned with pnpm's workspace declaration; fail closed if it changes.
       const workspace = git('show', `${ref}:pnpm-workspace.yaml`);
+      const flow =
+        /^packages:[ \t]*\[[ \t]*['\"]?packages\/\*['\"]?[ \t]*\][ \t]*(?:#[^\r\n]*)?$/m.test(
+          workspace,
+        );
       if (
         (workspace.match(/^packages:/gm) ?? []).length !== 1 ||
-        !/^packages:[ \t]*(?:#[^\r\n]*)?\r?\n[ \t]+-[ \t]+['\"]?packages\/\*['\"]?[ \t]*(?:#[^\r\n]*)?\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?=[^ \t#\r\n-]|(?![\s\S]))/m.test(
-          workspace,
-        )
+        (!flow &&
+          !/^packages:[ \t]*(?:#[^\r\n]*)?\r?\n[ \t]+-[ \t]+['\"]?packages\/\*['\"]?[ \t]*(?:#[^\r\n]*)?\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?=[^ \t#\r\n-]|(?![\s\S]))/m.test(
+            workspace,
+          ))
       )
         throw new Error('Workspace package patterns changed; update the release PR guard.');
       const manifests = new Map();

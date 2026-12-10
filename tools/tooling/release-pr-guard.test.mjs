@@ -94,6 +94,11 @@ test('release PR guard compares published files in real Git histories', async (t
   assert.equal(run().status, 0);
 
   reset();
+  write('pnpm-workspace.yaml', "packages: ['packages/*']\n");
+  commit();
+  assert.equal(run().status, 0);
+
+  reset();
   write('pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n\n  - 'extras/*'\n");
   commit();
   assert.equal(run().status, 1);
