@@ -88,13 +88,20 @@ test('release PR guard compares published files in real Git histories', async (t
   reset();
   write(
     'pnpm-workspace.yaml',
-    "packages:\n  - 'packages/*' # Workspace packages.\n# Build policy follows.\nallowBuilds: {}\n",
+    "packages: # Packages managed here.\n  - 'packages/*' # Workspace packages.\n# Build policy follows.\nallowBuilds: {}\n",
   );
   commit();
   assert.equal(run().status, 0);
 
   reset();
   write('pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n\n  - 'extras/*'\n");
+  commit();
+  assert.equal(run().status, 1);
+
+  reset();
+  write('package.json', '{"name":"root","private":true,"workspaces":["packages/*","extras/*"]}\n');
+  write('yarn.lock', '# yarn\n');
+  write('extras/new/package.json', '{"name":"new","version":"0.1.0"}\n');
   commit();
   assert.equal(run().status, 1);
 

@@ -18,11 +18,17 @@ try {
       const files = new Set(
         git('ls-tree', '-r', '--name-only', '-z', ref).split('\0').filter(Boolean),
       );
+      // Changesets selects Yarn first when a Yarn lock and workspace declaration both exist.
+      if (files.has('yarn.lock') && files.has('package.json')) {
+        const { workspaces } = JSON.parse(git('show', `${ref}:package.json`));
+        if (Array.isArray(workspaces) || Array.isArray(workspaces?.packages))
+          throw new Error('Yarn workspace detected; update the release PR guard.');
+      }
       // Keep discovery aligned with pnpm's workspace declaration; fail closed if it changes.
       const workspace = git('show', `${ref}:pnpm-workspace.yaml`);
       if (
         (workspace.match(/^packages:/gm) ?? []).length !== 1 ||
-        !/^packages:[ \t]*\r?\n[ \t]+-[ \t]+['\"]?packages\/\*['\"]?[ \t]*(?:#[^\r\n]*)?\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?=[^ \t#\r\n-]|(?![\s\S]))/m.test(
+        !/^packages:[ \t]*(?:#[^\r\n]*)?\r?\n[ \t]+-[ \t]+['\"]?packages\/\*['\"]?[ \t]*(?:#[^\r\n]*)?\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?=[^ \t#\r\n-]|(?![\s\S]))/m.test(
           workspace,
         )
       )
