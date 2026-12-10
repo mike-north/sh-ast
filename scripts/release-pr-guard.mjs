@@ -22,7 +22,8 @@ try {
       for (const path of files) {
         if (path !== 'package.json' && !path.endsWith('/package.json')) continue;
         const manifest = JSON.parse(git('show', `${ref}:${path}`));
-        if (manifest.private !== true) manifests.set(path, manifest.version);
+        if (manifest.private !== true)
+          manifests.set(path, { name: manifest.name, version: manifest.version });
       }
       return { files, manifests };
     };
@@ -38,7 +39,7 @@ try {
         !after.manifests.has(path) ||
         JSON.stringify(before.manifests.get(path)) !== JSON.stringify(after.manifests.get(path))
       )
-        violations.push(`${path}: version changed`);
+        violations.push(`${path}: package name or version changed`);
       const changelog = posix.join(posix.dirname(path), 'CHANGELOG.md');
       if (changed.has(changelog)) violations.push(`${changelog}: changed`);
     }

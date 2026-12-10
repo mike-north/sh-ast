@@ -70,6 +70,11 @@ test('release PR guard compares published files in real Git histories', async (t
   assert.equal(run().status, 1);
 
   reset();
+  write('packages/example/package.json', '{"name":"renamed","version":"0.1.0"}\n');
+  commit();
+  assert.equal(run().status, 1);
+
+  reset();
   write('packages/new/package.json', '{"name":"new","version":"0.1.0"}\n');
   commit();
   assert.equal(run().status, 1);
