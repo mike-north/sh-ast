@@ -81,9 +81,14 @@ test('release PR guard compares published files in real Git histories', async (t
   assert.equal(run().status, 0);
 
   reset();
+  write('packages/.fixture/package.json', '{"name":"hidden-fixture","version":"1.0.0"}\n');
+  commit();
+  assert.equal(run().status, 0);
+
+  reset();
   write(
     'pnpm-workspace.yaml',
-    "packages:\n  - 'packages/*'\n# Build policy follows.\nallowBuilds: {}\n",
+    "packages:\n  - 'packages/*' # Workspace packages.\n# Build policy follows.\nallowBuilds: {}\n",
   );
   commit();
   assert.equal(run().status, 0);

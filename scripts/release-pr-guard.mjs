@@ -22,14 +22,18 @@ try {
       const workspace = git('show', `${ref}:pnpm-workspace.yaml`);
       if (
         (workspace.match(/^packages:/gm) ?? []).length !== 1 ||
-        !/^packages:[ \t]*\r?\n[ \t]+-[ \t]+['\"]?packages\/\*['\"]?[ \t]*\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?=[^ \t#\r\n-]|(?![\s\S]))/m.test(
+        !/^packages:[ \t]*\r?\n[ \t]+-[ \t]+['\"]?packages\/\*['\"]?[ \t]*(?:#[^\r\n]*)?\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?=[^ \t#\r\n-]|(?![\s\S]))/m.test(
           workspace,
         )
       )
         throw new Error('Workspace package patterns changed; update the release PR guard.');
       const manifests = new Map();
       for (const path of files) {
-        if (path !== 'package.json' && !/^packages\/[^/]+\/package\.json$/.test(path)) continue;
+        if (
+          path !== 'package.json' &&
+          !/^packages\/(?!node_modules\/|\.)[^/]+\/package\.json$/.test(path)
+        )
+          continue;
         const manifest = JSON.parse(git('show', `${ref}:${path}`));
         if (manifest.private !== true)
           manifests.set(path, { name: manifest.name, version: manifest.version });
