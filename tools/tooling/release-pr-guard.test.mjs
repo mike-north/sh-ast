@@ -21,6 +21,7 @@ test('release PR guard compares published files in real Git histories', async (t
   git('config', 'commit.gpgsign', 'false');
   git('config', 'core.hooksPath', join(dir, 'empty-hooks'));
   mkdirSync(join(dir, 'empty-hooks'));
+  write('pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n");
   write('packages/example/package.json', '{"name":"example","version":"0.1.0"}\n');
   write('packages/example/CHANGELOG.md', '# Changelog\n');
   git('add', '.');
@@ -71,6 +72,16 @@ test('release PR guard compares published files in real Git histories', async (t
 
   reset();
   write('packages/example/package.json', '{"name":"renamed","version":"0.1.0"}\n');
+  commit();
+  assert.equal(run().status, 1);
+
+  reset();
+  write('fixtures/example/package.json', '{"name":"fixture","version":"1.0.0"}\n');
+  commit();
+  assert.equal(run().status, 0);
+
+  reset();
+  write('pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n  - 'extras/*'\n");
   commit();
   assert.equal(run().status, 1);
 

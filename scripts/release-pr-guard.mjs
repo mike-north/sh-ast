@@ -18,9 +18,16 @@ try {
       const files = new Set(
         git('ls-tree', '-r', '--name-only', '-z', ref).split('\0').filter(Boolean),
       );
+      // Keep discovery aligned with pnpm's workspace declaration; fail closed if it changes.
+      const workspace = git('show', `${ref}:pnpm-workspace.yaml`);
+      if (
+        (workspace.match(/^packages:/gm) ?? []).length !== 1 ||
+        !/^packages:\s*\n[ \t]+- ['\"]?packages\/\*['\"]?\s*\n(?=[^ \t#-]|$)/m.test(workspace)
+      )
+        throw new Error('Workspace package patterns changed; update the release PR guard.');
       const manifests = new Map();
       for (const path of files) {
-        if (path !== 'package.json' && !path.endsWith('/package.json')) continue;
+        if (path !== 'package.json' && !/^packages\/[^/]+\/package\.json$/.test(path)) continue;
         const manifest = JSON.parse(git('show', `${ref}:${path}`));
         if (manifest.private !== true)
           manifests.set(path, { name: manifest.name, version: manifest.version });
