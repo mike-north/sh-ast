@@ -22,7 +22,9 @@ try {
       const workspace = git('show', `${ref}:pnpm-workspace.yaml`);
       if (
         (workspace.match(/^packages:/gm) ?? []).length !== 1 ||
-        !/^packages:\s*\n[ \t]+- ['\"]?packages\/\*['\"]?\s*\n(?=[^ \t#-]|$)/m.test(workspace)
+        !/^packages:[ \t]*\r?\n[ \t]+-[ \t]+['\"]?packages\/\*['\"]?[ \t]*(?:\r?\n)+(?=[^ \t#\r\n-]|(?![\s\S]))/m.test(
+          workspace,
+        )
       )
         throw new Error('Workspace package patterns changed; update the release PR guard.');
       const manifests = new Map();
