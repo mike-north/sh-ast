@@ -22,7 +22,7 @@ try {
       const workspace = git('show', `${ref}:pnpm-workspace.yaml`);
       if (
         (workspace.match(/^packages:/gm) ?? []).length !== 1 ||
-        !/^packages:[ \t]*\r?\n[ \t]+-[ \t]+['\"]?packages\/\*['\"]?[ \t]*(?:\r?\n)+(?=[^ \t#\r\n-]|(?![\s\S]))/m.test(
+        !/^packages:[ \t]*\r?\n[ \t]+-[ \t]+['\"]?packages\/\*['\"]?[ \t]*\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?=[^ \t#\r\n-]|(?![\s\S]))/m.test(
           workspace,
         )
       )
