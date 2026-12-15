@@ -45,6 +45,14 @@ export default defineConfig(
     },
   },
   {
+    // The modules API Extractor reports on: an export without a release tag fails lint
+    // here, before the API report is built.
+    files: ['packages/*/src/**/*.{ts,tsx,mts,cts}'],
+    rules: {
+      '@api-extractor-tools/missing-release-tag': 'error',
+    },
+  },
+  {
     plugins: { '@eslint-community/eslint-comments': eslintComments },
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {

@@ -1,6 +1,7 @@
 /** Exercises owner-required lint outcomes using the real workspace configuration. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { ESLint } from 'eslint';
 import ts from 'typescript';
@@ -48,6 +49,25 @@ test('an unused disable directive is an error', async () => {
           message.includes('Unused eslint-disable')),
     ),
   );
+});
+
+test('an export without a release tag is a lint error in package sources', async () => {
+  const messages = await diagnostics(
+    '/** Probes the release-tag requirement. */\nexport type Probe = string;\n',
+  );
+  assert.ok(
+    messages.some(
+      ({ severity, ruleId }) =>
+        severity === 2 && ruleId === '@api-extractor-tools/missing-release-tag',
+    ),
+  );
+});
+
+test('API Extractor fails on untagged exports and on internal exports without an underscore', () => {
+  const config = JSON.parse(readFileSync('packages/sh-ast/api-extractor.json', 'utf8'));
+  for (const message of ['ae-missing-release-tag', 'ae-internal-missing-underscore']) {
+    assert.equal(config.messages.extractorMessageReporting[message].logLevel, 'error', message);
+  }
 });
 
 test('explicit any and unsafe flows from untyped JSON are rejected', async () => {
