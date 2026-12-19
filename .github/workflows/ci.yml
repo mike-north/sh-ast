@@ -9,9 +9,32 @@ env:
   GOWORK: 'off'
   GOFLAGS: -mod=readonly
 jobs:
+  release-pr-guard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Guard package versions and changelogs
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: node scripts/release-pr-guard.mjs "$PR_BASE" "$PR_BRANCH" "$PR_REPOSITORY" "$PR_AUTHOR"
   build-check-test:
+    needs: release-pr-guard
+    if: always()
     runs-on: ubuntu-latest
     steps:
+      - name: Require release guard
+        if: needs.release-pr-guard.result != 'success'
+        run: exit 1
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
