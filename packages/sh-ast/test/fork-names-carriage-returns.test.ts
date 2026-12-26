@@ -16,7 +16,7 @@ import {
   printSync,
 } from '../src/index.js';
 import { firstNode, nodes, sourceText } from './regression-helpers.js';
-import type { File, LangVariant, Node } from '../src/index.js';
+import type { File, GoString, LangVariant, Node } from '../src/index.js';
 
 const zsh = { Variant: LangZsh } as const;
 const variants = [
@@ -27,7 +27,7 @@ const variants = [
 ] as const;
 
 /** Literal values in source order. */
-function literals(root: Node): string[] {
+function literals(root: Node): GoString[] {
   return nodes(root)
     .filter((node) => node.Type === 'Lit')
     .sort((a, b) => nodePos(a).Offset - nodePos(b).Offset)
